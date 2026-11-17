@@ -50,11 +50,17 @@ export interface HostMetricsResponse {
 export interface IncidentRecord {
   id: string;
   project_id: string;
+  resource_id: string | null;
   title: string;
   description: string | null;
   severity: "low" | "medium" | "high" | "critical";
   status: "open" | "acknowledged" | "resolved";
   detected_at: string;
+  resolved_at: string | null;
+  acknowledged_at: string | null;
+  acknowledged_by_id: string | null;
+  resolved_by_id: string | null;
+  updated_at: string;
 }
 
 export interface DeploymentRecord {

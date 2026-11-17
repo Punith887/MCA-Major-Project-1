@@ -26,6 +26,16 @@ export async function getRecentIncidents(): Promise<IncidentRecord[]> {
   return response.data;
 }
 
+export async function acknowledgeIncident(incidentId: string): Promise<IncidentRecord> {
+  const response = await api.post<IncidentRecord>(`/incidents/${incidentId}/acknowledge`);
+  return response.data;
+}
+
+export async function resolveIncident(incidentId: string): Promise<IncidentRecord> {
+  const response = await api.post<IncidentRecord>(`/incidents/${incidentId}/resolve`);
+  return response.data;
+}
+
 export async function getRecentDeployments(): Promise<DeploymentRecord[]> {
   const response = await api.get<DeploymentRecord[]>("/deployments");
   return response.data;

@@ -1,13 +1,22 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from collections.abc import Callable
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
+from app.core.permissions import require_roles
 from app.database.connection import get_db
 from app.models.incident import Incident
 from app.models.project import Project
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.incident import IncidentRead
+from app.services.incident_service import (
+    acknowledge_incident, resolve_incident, IncidentNotFoundError,
+    IncidentPermissionError, InvalidIncidentTransitionError,
+)
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -23,3 +32,48 @@ def list_incidents(
         .where(Project.owner_id == user.id)
         .order_by(Incident.detected_at.desc())
     ).all())
+
+
+def _run_lifecycle_operation(
+    operation: Callable[[Session, UUID, User], Incident],
+    db: Session,
+    incident_id: UUID,
+    user: User,
+) -> Incident:
+    try:
+        if db.get_bind().dialect.name == "postgresql":
+            # Transaction-local: cannot leak into a pooled connection after commit.
+            db.execute(text("SET LOCAL lock_timeout = '5s'"))
+        return operation(db, incident_id, user)
+    except IncidentNotFoundError:
+        raise HTTPException(status_code=404, detail="Incident not found.") from None
+    except IncidentPermissionError:
+        raise HTTPException(status_code=403, detail="You do not have permission to perform this action.") from None
+    except InvalidIncidentTransitionError:
+        raise HTTPException(status_code=409, detail="Incident transition is not allowed.") from None
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == "55P03":
+            raise HTTPException(
+                status_code=503,
+                detail="Incident is temporarily unavailable. Please try again.",
+            ) from None
+        raise HTTPException(status_code=500, detail="Incident update could not be completed.") from None
+
+
+@router.post("/{incident_id}/acknowledge", response_model=IncidentRead)
+def acknowledge(
+    incident_id: UUID,
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)),
+    db: Session = Depends(get_db),
+) -> Incident:
+    return _run_lifecycle_operation(acknowledge_incident, db, incident_id, user)
+
+
+@router.post("/{incident_id}/resolve", response_model=IncidentRead)
+def resolve(
+    incident_id: UUID,
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)),
+    db: Session = Depends(get_db),
+) -> Incident:
+    return _run_lifecycle_operation(resolve_incident, db, incident_id, user)

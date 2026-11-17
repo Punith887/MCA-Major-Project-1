@@ -72,6 +72,8 @@ def persist_anomalies(
                 )
                 .order_by(Incident.detected_at.desc())
                 .limit(1)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
 
         for observation in new_observations:
