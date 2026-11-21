@@ -9,8 +9,8 @@ from app.database.connection import get_db
 from app.models.infrastructure_resource import InfrastructureResource
 from app.models.project import Project
 from app.models.user import User
-from app.schemas.infrastructure import ResourceCreate, ResourceRead
-from app.schemas.monitoring import HostMetricsResponse, HostMetricSample
+from app.schemas.infrastructure import ContainerResourceCreate, ResourceCreate, ResourceRead
+from app.schemas.monitoring import ContainerMetricsResponse, HostMetricsResponse, HostMetricSample
 from app.services.prometheus_service import (
     PrometheusClient,
     PrometheusError,
@@ -19,6 +19,21 @@ from app.services.prometheus_service import (
 )
 
 router = APIRouter(prefix="/monitoring", tags=["monitoring"])
+
+
+@router.get("/container-metrics", response_model=ContainerMetricsResponse)
+def get_container_metrics(
+    _user: User = Depends(get_current_user),
+    prometheus: PrometheusClient = Depends(get_prometheus_client),
+) -> ContainerMetricsResponse:
+    try:
+        samples = prometheus.query_container_metrics()
+    except PrometheusError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Fresh container metrics are unavailable.",
+        ) from exc
+    return ContainerMetricsResponse(queried_at=datetime.now(timezone.utc), samples=samples)
 
 
 @router.get("/host-metrics", response_model=HostMetricsResponse)
@@ -85,6 +100,42 @@ def list_resources(
             .order_by(InfrastructureResource.created_at.desc())
         ).all()
     )
+
+
+@router.post("/container-resources", response_model=ResourceRead, status_code=201)
+def register_container_resource(
+    payload: ContainerResourceCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    prometheus: PrometheusClient = Depends(get_prometheus_client),
+) -> InfrastructureResource:
+    # Lock the project to serialize concurrent registrations on PostgreSQL.
+    project = db.scalar(select(Project).where(
+        Project.id == payload.project_id, Project.owner_id == user.id,
+    ).with_for_update())
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    try:
+        samples = prometheus.query_container_metrics()
+    except PrometheusError as exc:
+        raise HTTPException(status_code=503, detail="Fresh container metrics are unavailable.") from exc
+    sample = next(item for item in samples if item["service"] == payload.service)
+    name = f'{payload.service}:{sample["container_id"]}'
+    existing = db.scalar(select(InfrastructureResource).where(
+        InfrastructureResource.project_id == project.id,
+        InfrastructureResource.resource_type == "docker_container",
+        InfrastructureResource.resource_name == name,
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="This container runtime is already registered.")
+    resource = InfrastructureResource(
+        project_id=project.id, resource_name=name, resource_type="docker_container",
+        prometheus_job="docker-containers", environment="local",
+    )
+    db.add(resource)
+    db.commit()
+    db.refresh(resource)
+    return resource
 
 
 @router.post(

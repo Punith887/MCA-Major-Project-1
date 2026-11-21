@@ -1,6 +1,7 @@
 import { Activity, ExternalLink, Plus, Server } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "../services/api";
+import ContainerMonitoring from "../components/ContainerMonitoring";
 import {
   createProject,
   listMonitoringResources,
@@ -87,10 +88,12 @@ export default function MonitoringPage() {
         <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Infrastructure monitoring</h2>
         <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
           Associate a healthy Prometheus scrape job with a local project before running
-          anomaly detection. The current Compose job measures backend process and HTTP
-          metrics, not Windows host or container resources.
+          anomaly detection. Application jobs measure process and HTTP metrics;
+          container resources use real CPU and RAM observations.
         </p>
       </section>
+
+      <ContainerMonitoring projectId={selectedProjectId} onRegistered={refresh} />
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}

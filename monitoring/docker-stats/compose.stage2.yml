@@ -1,0 +1,11 @@
+# Layer after docker-compose.yml and compose.stage1.yml. No host ports.
+services:
+  docker-stats-collector:
+    image: aiops-docker-stats:1.1.0
+    build:
+      context: ./monitoring/docker-stats
+    network_mode: !reset null
+    networks:
+      - monitoring
+    environment:
+      METRICS_LISTEN_ADDRESS: 0.0.0.0

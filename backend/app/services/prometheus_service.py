@@ -2,6 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
+import re
 import time
 
 import httpx
@@ -46,6 +47,77 @@ class PrometheusClient:
     def close(self) -> None:
         self._client.close()
 
+    def query_container_metrics(self) -> list[dict[str, object]]:
+        """Read a complete, fresh snapshot of the fixed local Compose scope.
+
+        Preserve runtime IDs; never average unrelated containers or fabricate
+        zero usage when collection fails. CPU can be absent during warm-up.
+        """
+        self.require_active_job("docker-containers")
+        now = time.time()
+        fields = {
+            "cpu_percent", "memory_usage_bytes", "memory_working_set_bytes",
+            "memory_limit_bytes", "running", "collection_success",
+            "sample_timestamp_seconds",
+        }
+        names = "|".join("aiops_container_" + field for field in sorted(fields))
+        payload = self._get_json("/api/v1/query", {
+            "query": '{__name__=~"' + names + '",job="docker-containers",'
+                     'project="mca-major-project-1"}',
+            "time": now,
+        })
+        data = payload.get("data")
+        if not isinstance(data, dict) or data.get("resultType") != "vector":
+            raise PrometheusError("Invalid container metrics response.")
+        rows = data.get("result")
+        if not isinstance(rows, list):
+            raise PrometheusError("Invalid container metrics response.")
+        expected = {"backend", "frontend", "postgres", "prometheus", "grafana"}
+        grouped: dict[tuple[str, str], dict[str, float]] = {}
+        for row in rows:
+            try:
+                labels = row["metric"]
+                service, identity = labels["service"], labels["id"]
+                field = labels["__name__"].removeprefix("aiops_container_")
+                if (labels["job"] != "docker-containers"
+                        or labels["project"] != "mca-major-project-1"
+                        or service not in expected
+                        or not re.fullmatch(r"[0-9a-f]{64}", identity)
+                        or field not in fields):
+                    raise ValueError("Unexpected metric identity")
+                timestamp, raw_value = row["value"]
+                value, timestamp = float(raw_value), float(timestamp)
+                if (not math.isfinite(value) or value < 0
+                        # Prometheus rounds evaluation timestamps to milliseconds.
+                        or not math.isfinite(timestamp) or not -0.001 <= now - timestamp <= 60):
+                    raise ValueError("Invalid or stale sample")
+                values = grouped.setdefault((service, identity), {})
+                if field in values:
+                    raise ValueError("Duplicate series")
+                values[field] = value
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise PrometheusMetricsMissingError("Invalid container metric sample.") from exc
+        result = []
+        seen = set()
+        for (service, identity), values in sorted(grouped.items()):
+            if (service in seen or not (fields - {"cpu_percent"}) <= values.keys()
+                    or values["running"] != 1 or values["collection_success"] != 1
+                    or not 0 <= now - values["sample_timestamp_seconds"] <= 60
+                    or values["memory_working_set_bytes"] > values["memory_usage_bytes"]):
+                raise PrometheusMetricsMissingError("Container metrics are incomplete or stale.")
+            seen.add(service)
+            result.append({
+                "service": service, "container_id": identity,
+                "sampled_at": datetime.fromtimestamp(values["sample_timestamp_seconds"], timezone.utc),
+                "cpu_percent": values.get("cpu_percent"),
+                "memory_usage_bytes": values["memory_usage_bytes"],
+                "memory_working_set_bytes": values["memory_working_set_bytes"],
+                "memory_limit_bytes": values["memory_limit_bytes"],
+            })
+        if seen != expected:
+            raise PrometheusMetricsMissingError("Expected fresh metrics for all five local services.")
+        return result
+
     def active_jobs(self) -> set[str]:
         payload = self._get_json("/api/v1/targets", {"state": "active"})
         targets = payload.get("data", {}).get("activeTargets", [])
@@ -55,6 +127,71 @@ class PrometheusClient:
             if target.get("health") == "up"
             and target.get("labels", {}).get("job")
         }
+
+    def query_container_history(
+        self, resource_name: str, *, lookback_minutes: int = 60,
+    ) -> list[MetricObservation]:
+        """Bounded history for one runtime; source time is the deduplication key."""
+        service, separator, identity = resource_name.partition(":")
+        if (not separator or service not in {"backend", "frontend", "postgres", "prometheus", "grafana"}
+                or not re.fullmatch(r"[0-9a-f]{64}", identity)
+                or not 1 <= lookback_minutes <= 1440):
+            raise PrometheusError("Invalid container history scope.")
+        current = self.query_container_metrics()
+        if not any(row["service"] == service and row["container_id"] == identity for row in current):
+            raise PrometheusMetricsMissingError("Container was replaced; register the current runtime.")
+        now = time.time()
+        selector = ('{job="docker-containers",project="mca-major-project-1",'
+                    f'service="{service}",id="{identity}"}}')
+        fields = ("cpu_percent", "memory_working_set_bytes", "sample_timestamp_seconds",
+                  "collection_success", "running")
+        values: dict[str, dict[float, float]] = {}
+        for field in fields:
+            payload = self._get_json("/api/v1/query_range", {
+                "query": "aiops_container_" + field + selector,
+                "start": now - lookback_minutes * 60, "end": now, "step": "60s",
+            })
+            data = payload.get("data", {})
+            if not isinstance(data, dict) or data.get("resultType") != "matrix":
+                raise PrometheusError("Invalid container history response.")
+            series = data.get("result")
+            if not isinstance(series, list) or len(series) != 1:
+                raise PrometheusMetricsMissingError("Missing or ambiguous container history.")
+            try:
+                labels = series[0]["metric"]
+                if any(labels.get(key) != value for key, value in {
+                    "job": "docker-containers", "project": "mca-major-project-1",
+                    "service": service, "id": identity,
+                }.items()):
+                    raise ValueError("Identity mismatch")
+                samples = series[0]["values"]
+                if not isinstance(samples, list) or len(samples) > 1441:
+                    raise ValueError("History exceeds bound")
+                values[field] = {}
+                for stamp, raw in samples:
+                    stamp, value = float(stamp), float(raw)
+                    if stamp in values[field]:
+                        raise ValueError("Duplicate sample")
+                    if (math.isfinite(stamp) and math.isfinite(value) and value >= 0
+                            and now - lookback_minutes * 60 - 0.001 <= stamp <= now + 0.001):
+                        values[field][stamp] = value
+            except (TypeError, KeyError, ValueError, AttributeError) as exc:
+                raise PrometheusMetricsMissingError("Invalid container history sample.") from exc
+        complete = set.intersection(*(set(value) for value in values.values()))
+        observations = {}
+        for stamp in sorted(complete):
+            source_time = values["sample_timestamp_seconds"][stamp]
+            if (values["collection_success"][stamp] != 1 or values["running"][stamp] != 1
+                    or not 0 <= stamp - source_time <= 60):
+                continue
+            observations[source_time] = MetricObservation(
+                timestamp=datetime.fromtimestamp(source_time, timezone.utc),
+                features={"cpu_cores": values["cpu_percent"][stamp] / 100,
+                          "memory_bytes": values["memory_working_set_bytes"][stamp]},
+            )
+        if not observations:
+            raise PrometheusMetricsMissingError("No complete successful container history.")
+        return [observations[key] for key in sorted(observations)]
 
     def require_active_job(self, job: str) -> None:
         if job not in self.active_jobs():

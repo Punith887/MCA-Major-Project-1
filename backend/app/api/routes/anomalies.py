@@ -83,11 +83,17 @@ def run_detection(
         )
 
     settings = get_settings()
+    is_container = resource.resource_type == "docker_container"
     try:
-        observations = prometheus.query_range(
-            resource.prometheus_job,
-            lookback_minutes=settings.anomaly_lookback_minutes,
-        )
+        if is_container:
+            observations = prometheus.query_container_history(
+                resource.resource_name, lookback_minutes=settings.anomaly_lookback_minutes,
+            )
+        else:
+            observations = prometheus.query_range(
+                resource.prometheus_job,
+                lookback_minutes=settings.anomaly_lookback_minutes,
+            )
     except PrometheusError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -99,6 +105,7 @@ def run_detection(
             observations,
             minimum_samples=settings.anomaly_minimum_samples,
             contamination=settings.anomaly_contamination,
+            **({"feature_names": ("cpu_cores", "memory_bytes")} if is_container else {}),
         )
     except InsufficientMetricsError as exc:
         raise HTTPException(

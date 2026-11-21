@@ -99,8 +99,8 @@ def persist_anomalies(
                         "Isolation Forest flagged an observed Prometheus sample. "
                         "The anomaly score is the negated decision function, not a "
                         "probability. "
-                        "Severity is based on configured CPU, memory, and HTTP 5xx "
-                        "request-rate thresholds. "
+                        "Severity is based on configured thresholds for available "
+                        "CPU, memory, and (for application metrics) HTTP 5xx evidence. "
                         f"Score: {observation.anomaly_score:.6f}; "
                         f"features: {observation.features}"
                     ),

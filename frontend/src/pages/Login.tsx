@@ -81,7 +81,7 @@ function AuthShell({
         <p className="mt-1.5 mb-7 text-sm text-slate-500">{subtitle}</p>
         {children}
         <div className="mt-7 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">{footer}</div>
-        <p className="mt-5 text-center text-[10px] text-slate-400">Phase 1 foundation · Monitoring integrations are not connected</p>
+        <p className="mt-5 text-center text-[10px] text-slate-400">Local AIOps · Monitoring and incident workspace</p>
       </section>
     </main>
   );

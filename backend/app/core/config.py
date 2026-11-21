@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("")
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     prometheus_url: str = "http://localhost:9090"
+    local_explanation_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.:-]*$")
     anomaly_lookback_minutes: int = Field(default=60, ge=15, le=1440)
     anomaly_minimum_samples: int = Field(default=30, ge=10, le=10000)
     anomaly_contamination: float = Field(default=0.05, gt=0, lt=0.5)

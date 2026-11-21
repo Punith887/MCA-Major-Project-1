@@ -12,6 +12,7 @@ from app.api.routes import (
     incidents,
     monitoring,
     projects,
+    simulations,
 )
 from app.core.config import get_settings
 
@@ -42,6 +43,7 @@ api_router.include_router(monitoring.router)
 api_router.include_router(projects.router)
 api_router.include_router(anomalies.router)
 api_router.include_router(incidents.router)
+api_router.include_router(simulations.router)
 api_router.include_router(deployments.router)
 api_router.include_router(admin.router)
 app.include_router(api_router)

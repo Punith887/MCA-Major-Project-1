@@ -1,0 +1,61 @@
+# Run from repository root, with docker-compose.yml first. Stage 1 only.
+services:
+  docker-stats-broker:
+    image: aiops-docker-stats:1.0.0
+    build:
+      context: ./monitoring/docker-stats
+    command: ["python", "broker.py"]
+    user: "0:10001"
+    environment:
+      COMPOSE_SCOPE: mca-major-project-1
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 48m
+    memswap_limit: 48m
+    cpus: 0.15
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - docker_stats_socket:/run/broker
+    healthcheck:
+      test: ["CMD", "python", "probe.py", "broker"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+
+  docker-stats-collector:
+    image: aiops-docker-stats:1.0.0
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 48m
+    memswap_limit: 48m
+    cpus: 0.15
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - docker_stats_socket:/run/broker:ro
+    depends_on:
+      docker-stats-broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "probe.py", "collector"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+
+volumes:
+  docker_stats_socket:

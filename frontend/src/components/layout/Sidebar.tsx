@@ -102,7 +102,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             Demo environment
           </div>
           <p className="mt-1.5 pl-4 text-[11px] leading-4 text-slate-500">
-            Live telemetry is not connected
+            Container telemetry in Infrastructure
           </p>
         </div>
       </div>

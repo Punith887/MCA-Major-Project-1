@@ -14,6 +14,8 @@ import {
   resolveIncident,
 } from "../services/dashboard";
 import type { IncidentRecord } from "../types/api";
+import IncidentExplanation from "../components/IncidentExplanation";
+import IncidentSimulation from "../components/IncidentSimulation";
 
 type IncidentStatus = IncidentRecord["status"];
 type IncidentSeverity = IncidentRecord["severity"];
@@ -288,6 +290,8 @@ export default function IncidentsPage() {
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2"><SeverityBadge severity={selectedIncident.severity} /><span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium capitalize text-slate-500 ring-1 ring-inset ring-slate-200">{selectedIncident.status}</span></div>
                   {selectedIncident.description && <p className="mt-4 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{selectedIncident.description}</p>}
+                  <IncidentExplanation key={selectedIncident.id} incidentId={selectedIncident.id} />
+                  {canMutate && selectedIncident.status !== "resolved" && <IncidentSimulation key={`simulation-${selectedIncident.id}`} incidentId={selectedIncident.id} />}
                   <dl className="mt-4 border-t border-slate-200">
                     <DetailRow label="Detected" value={formatDate(selectedIncident.detected_at)} />
                     <DetailRow label="Acknowledged" value={formatDate(selectedIncident.acknowledged_at)} />

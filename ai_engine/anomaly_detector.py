@@ -32,6 +32,7 @@ def detect_anomalies(
     *,
     minimum_samples: int,
     contamination: float,
+    feature_names: tuple[str, ...] = FEATURE_NAMES,
 ) -> list[ScoredObservation]:
     """Score observed samples with Isolation Forest; scores are not probabilities."""
     if not 0 < contamination < 0.5:
@@ -39,7 +40,7 @@ def detect_anomalies(
 
     frame = pd.DataFrame(
         [observation.features for observation in observations],
-        columns=FEATURE_NAMES,
+        columns=feature_names,
     ).astype("float64")
     matrix = frame.to_numpy(dtype=np.float64)
     valid_rows = np.isfinite(matrix).all(axis=1)
@@ -66,7 +67,7 @@ def detect_anomalies(
             timestamp=observations[index].timestamp,
             features={
                 name: float(value)
-                for name, value in zip(FEATURE_NAMES, valid_matrix[position], strict=True)
+                for name, value in zip(feature_names, valid_matrix[position], strict=True)
             },
             anomaly_score=float(scores[position]),
             is_anomaly=bool(labels[position] == -1),

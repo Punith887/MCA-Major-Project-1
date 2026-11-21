@@ -11,6 +11,9 @@ from app.core.permissions import require_roles
 from app.database.connection import get_db
 from app.models.incident import Incident
 from app.models.project import Project
+from app.models.anomaly import Anomaly
+from app.core.config import get_settings
+from app.services.explanation_service import explain_incident
 from app.models.user import User, UserRole
 from app.schemas.incident import IncidentRead
 from app.services.incident_service import (
@@ -19,6 +22,18 @@ from app.services.incident_service import (
 )
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
+
+
+@router.get("/{incident_id}/explanation")
+def explanation(incident_id: UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    incident = db.scalar(select(Incident).join(Project).where(
+        Incident.id == incident_id, Project.owner_id == user.id,
+    ))
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    anomalies = list(db.scalars(select(Anomaly).where(Anomaly.incident_id == incident_id)
+                               .order_by(Anomaly.detected_at.desc()).limit(5)).all())
+    return explain_incident(incident, anomalies, model=get_settings().local_explanation_model)
 
 
 @router.get("", response_model=list[IncidentRead])

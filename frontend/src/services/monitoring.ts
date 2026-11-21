@@ -1,5 +1,27 @@
 import { api } from "./api";
 
+export interface ContainerSample {
+  service: string;
+  container_id: string;
+  sampled_at: string;
+  cpu_percent: number | null;
+  memory_usage_bytes: number;
+  memory_working_set_bytes: number;
+  memory_limit_bytes: number;
+}
+
+export async function getContainerMetrics(): Promise<ContainerSample[]> {
+  const response = await api.get<{ samples: ContainerSample[] }>("/monitoring/container-metrics");
+  return response.data.samples;
+}
+
+export async function registerContainerResource(projectId: string, service: string): Promise<MonitoringResource> {
+  const response = await api.post<MonitoringResource>("/monitoring/container-resources", {
+    project_id: projectId, service,
+  });
+  return response.data;
+}
+
 export interface ProjectRecord {
   id: string;
   name: string;

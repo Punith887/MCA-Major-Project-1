@@ -1,5 +1,6 @@
 from datetime import datetime
 from uuid import UUID
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,3 +24,8 @@ class ResourceRead(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ContainerResourceCreate(BaseModel):
+    project_id: UUID
+    service: Literal["backend", "frontend", "postgres", "prometheus", "grafana"]
