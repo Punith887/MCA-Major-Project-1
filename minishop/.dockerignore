@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!faults.py
+!structured_logging.py
+!run.py
+!static/
+!static/**

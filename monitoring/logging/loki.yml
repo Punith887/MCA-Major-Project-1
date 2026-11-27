@@ -1,0 +1,59 @@
+# Candidate only: requires externally provisioned quota-bound persistent storage.
+auth_enabled: false
+server:
+  http_listen_port: 3100
+  http_server_read_timeout: 10s
+  http_server_write_timeout: 10s
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    instance_addr: 127.0.0.1
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+storage_config:
+  filesystem:
+    directory: /loki/chunks
+  tsdb_shipper:
+    active_index_directory: /loki/index
+    cache_location: /loki/cache
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 1
+  delete_request_store: filesystem
+limits_config:
+  retention_period: 24h
+  ingestion_rate_mb: 0.1
+  ingestion_burst_size_mb: 1
+  max_line_size: 8192
+  max_line_size_truncate: false
+  max_global_streams_per_user: 16
+  max_query_length: 1h
+  max_query_lookback: 24h
+  max_entries_limit_per_query: 1001
+  query_timeout: 5s
+  split_queries_by_interval: 15m
+  reject_old_samples: true
+  reject_old_samples_max_age: 24h
+querier:
+  max_concurrent: 1
+ingester:
+  chunk_idle_period: 5m
+  max_chunk_age: 1h
+  wal:
+    enabled: true
+    dir: /loki/wal
+    replay_memory_ceiling: 32MB
+analytics:
+  reporting_enabled: false

@@ -41,7 +41,7 @@ def detect_anomalies(
     frame = pd.DataFrame(
         [observation.features for observation in observations],
         columns=feature_names,
-    ).astype("float64")
+    ).apply(pd.to_numeric, errors="coerce").astype("float64")
     matrix = frame.to_numpy(dtype=np.float64)
     valid_rows = np.isfinite(matrix).all(axis=1)
     valid_indexes = np.flatnonzero(valid_rows)

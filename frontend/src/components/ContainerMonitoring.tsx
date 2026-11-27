@@ -68,7 +68,7 @@ export default function ContainerMonitoring({ projectId, onRegistered }: {
     {loading && <p role="status">Loading container metrics...</p>}
     {error && <p role="alert">{error}</p>}
     <label className="block">Container service <select aria-label="Container service" value={service} onChange={(event) => setService(event.target.value)}>
-      {["backend", "frontend", "postgres", "prometheus", "grafana"].map((name) => <option key={name}>{name}</option>)}
+      {["backend", "frontend", "postgres", "prometheus", "grafana", "minishop"].map((name) => <option key={name}>{name}</option>)}
     </select></label>
     {selected && <>
       <p>CPU: {selected.cpu_percent === null ? "Warming up" : `${selected.cpu_percent.toFixed(2)}%`} · RAM: {(selected.memory_working_set_bytes / 1048576).toFixed(2)} MiB</p>

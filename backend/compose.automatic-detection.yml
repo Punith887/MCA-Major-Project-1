@@ -1,0 +1,9 @@
+# Approved G2 deployment; bypass automatic Alembic startup.
+services:
+  backend:
+    image: mca-major-project-1-backend:g2
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      AUTO_DETECTOR_ENABLED: "true"
+  frontend:
+    image: mca-major-project-1-frontend:g2

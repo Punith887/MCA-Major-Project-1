@@ -54,11 +54,12 @@ class PolicyTests(unittest.TestCase):
         self.assertIn("com.docker.compose.project", self.engine.calls[0])
         self.assertIn("all=true", self.engine.calls[0])
 
-    def test_all_five_services_and_oneoff_exclusion(self):
+    def test_all_six_services_and_oneoff_exclusion(self):
         from broker import SERVICES
         self.engine.records = [record(f"{i:064x}", service=s) for i, s in enumerate(sorted(SERVICES))]
         self.engine.records += [record(B, oneoff="True")]
-        self.assertEqual(len(self.policy.discover()), 5)
+        self.assertEqual(len(self.policy.discover()), 6)
+        self.assertIn("minishop", {row["service"] for row in self.policy.discover()})
 
     def test_mutations_denied_without_engine_access(self):
         for method in ["POST", "PUT", "PATCH", "DELETE", "CONNECT", "HEAD", "OPTIONS", "TRACE"]:

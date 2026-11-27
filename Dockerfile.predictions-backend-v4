@@ -1,0 +1,10 @@
+FROM mca-major-project-1-backend:predictions-v3
+
+WORKDIR /app
+
+COPY ai_engine/predictive_engine.py ./ai_engine/predictive_engine.py
+COPY ai_engine/predictive_alerts.py ./ai_engine/predictive_alerts.py
+COPY ai_engine/recommendation_engine.py ./ai_engine/recommendation_engine.py
+COPY backend/app/schemas/predictions.py ./app/schemas/predictions.py
+COPY backend/app/services/prediction_service.py ./app/services/prediction_service.py
+COPY backend/app/api/routes/predictions.py ./app/api/routes/predictions.py

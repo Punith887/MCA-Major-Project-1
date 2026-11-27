@@ -11,9 +11,12 @@ from app.services.prometheus_service import PrometheusClient, PrometheusError
 from test_api import register, login
 
 
-def rows():
+SERVICES = ("backend", "frontend", "postgres", "prometheus", "grafana", "minishop")
+
+
+def rows(services=SERVICES[:5]):
     result = []
-    for index, service in enumerate(("backend", "frontend", "postgres", "prometheus", "grafana")):
+    for index, service in enumerate(services):
         for field, value in {
             "cpu_percent": 150, "memory_usage_bytes": 2048,
             "memory_working_set_bytes": 1024, "memory_limit_bytes": 4096,
@@ -87,6 +90,39 @@ def test_target_down():
     source = prometheus([], health="down")
     try:
         with pytest.raises(PrometheusError): source.query_container_metrics()
+    finally:
+        source.close()
+
+
+def test_minishop_is_optional_but_identity_and_freshness_are_validated():
+    for services, expected in [(SERVICES[:5], 5), (SERVICES, 6)]:
+        source = prometheus(rows(services))
+        try:
+            with patch("app.services.prometheus_service.time.time", return_value=1000):
+                result = source.query_container_metrics()
+            assert len(result) == expected
+            assert {row["service"] for row in result} == set(services)
+            if "minishop" in services:
+                sample = next(row for row in result if row["service"] == "minishop")
+                assert sample["container_id"] == "5" * 64
+                assert sample["sampled_at"].timestamp() == 995
+        finally:
+            source.close()
+
+
+def test_stopped_or_incomplete_minishop_does_not_break_core_services():
+    samples = rows()
+    samples = [row for row in samples if row["metric"]["service"] != "minishop"
+               or row["metric"]["__name__"] in {
+                   "aiops_container_running", "aiops_container_collection_success"}]
+    for row in samples:
+        if row["metric"]["service"] == "minishop":
+            row["value"][1] = "0"
+    source = prometheus(samples)
+    try:
+        with patch("app.services.prometheus_service.time.time", return_value=1000):
+            result = source.query_container_metrics()
+        assert {row["service"] for row in result} == set(SERVICES[:5])
     finally:
         source.close()
 

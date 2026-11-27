@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from transport import request
 
-SERVICES = frozenset({"backend", "frontend", "postgres", "prometheus", "grafana"})
+SERVICES = frozenset({"backend", "frontend", "postgres", "prometheus", "grafana", "minishop"})
 ID = re.compile(r"[a-f0-9]{64}\Z")
 SOCKET = "/run/broker/stats.sock"
 

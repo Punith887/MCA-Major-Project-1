@@ -1,6 +1,7 @@
 import { Activity, AlertTriangle, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getApiErrorMessage } from "../services/api";
+import { explainAnomaly } from "../utils/anomalyExplanation";
 import {
   detectResourceAnomalies,
   listAnomalies,
@@ -128,7 +129,9 @@ export default function AnomaliesPage() {
           <p className="py-10 text-center text-xs text-slate-400">No anomaly observations are recorded.</p>
         ) : (
           <div className="mt-4 divide-y divide-slate-100">
-            {anomalies.map((anomaly) => (
+            {anomalies.map((anomaly) => {
+              const explanation = explainAnomaly(anomaly);
+              return (
               <article key={anomaly.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start">
                 <span className="mt-0.5 rounded-lg bg-amber-50 p-2 text-amber-700"><AlertTriangle size={15} /></span>
                 <div className="min-w-0 flex-1">
@@ -142,12 +145,22 @@ export default function AnomaliesPage() {
                       .map(([name, value]) => `${name}=${value}`)
                       .join(", ")}
                   </p>
+                  <div className="mt-3 space-y-1 text-xs leading-5 text-slate-600">
+                    <p className="font-semibold">{explanation.title}</p>
+                    <p><strong>What happened:</strong> {explanation.whatHappened}</p>
+                    <p><strong>Why unusual:</strong> {explanation.whyUnusual}</p>
+                    <p><strong>Observed CPU:</strong> {explanation.cpu}</p>
+                    <p><strong>Observed memory:</strong> {explanation.memory}</p>
+                    <p><strong>Recommended action:</strong> {explanation.action}</p>
+                    <p className="break-all">Resource ID: {anomaly.resource_id}</p>
+                  </div>
                 </div>
                 <span className="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
                   Score {anomaly.anomaly_score.toFixed(5)} (not probability)
                 </span>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

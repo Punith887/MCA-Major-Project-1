@@ -1,0 +1,12 @@
+FROM mca-major-project-1-frontend:pre-logs-v1
+
+WORKDIR /app
+
+RUN rm -rf /app/src
+
+COPY src ./src
+COPY index.html ./
+COPY vite.config.ts ./
+COPY tsconfig.json ./
+COPY tailwind.config.js ./
+COPY postcss.config.js ./

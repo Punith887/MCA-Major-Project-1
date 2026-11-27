@@ -102,6 +102,37 @@ def test_container_detection_registration_ownership_and_incident_dedup(client):
     assert client.post("/api/monitoring/container-resources", json=payload, headers=other).status_code == 404
 
 
+def test_minishop_container_resource_registration(client):
+    class Source:
+        def query_container_metrics(self):
+            return [{"service": "minishop", "container_id": IDENTITY}]
+
+    app.dependency_overrides[get_prometheus_client] = lambda: Source()
+    register(client)
+    headers = {"Authorization": "Bearer " + login(client).json()["access_token"]}
+    project = client.post("/api/projects", json={"name": "MiniShop metrics"}, headers=headers).json()
+    response = client.post("/api/monitoring/container-resources",
+                           json={"project_id": project["id"], "service": "minishop"},
+                           headers=headers)
+    assert response.status_code == 201
+    assert response.json()["resource_name"] == "minishop:" + IDENTITY
+    assert response.json()["prometheus_job"] == "docker-containers"
+
+
+def test_unavailable_minishop_registration_does_not_raise_500(client):
+    class Source:
+        def query_container_metrics(self):
+            return [{"service": "backend", "container_id": IDENTITY}]
+
+    app.dependency_overrides[get_prometheus_client] = lambda: Source()
+    register(client)
+    headers = {"Authorization": "Bearer " + login(client).json()["access_token"]}
+    project = client.post("/api/projects", json={"name": "MiniShop absent"}, headers=headers).json()
+    response = client.post("/api/monitoring/container-resources",
+                           json={"project_id": project["id"], "service": "minishop"}, headers=headers)
+    assert response.status_code == 503
+
+
 def test_two_feature_detector_reuses_existing_model():
     scored = detect_anomalies(observations(), minimum_samples=30, contamination=0.05,
                               feature_names=("cpu_cores", "memory_bytes"))
@@ -116,3 +147,55 @@ def test_replaced_runtime_is_not_queried():
             with pytest.raises(PrometheusError, match="replaced"):
                 source.query_container_history(NAME)
     finally: source.close()
+
+
+def test_minishop_history_scope_is_supported():
+    def handler(request):
+        query = request.url.params["query"]
+        field = query.split("aiops_container_", 1)[1].split("{", 1)[0]
+        values = {
+            "cpu_percent": 150, "memory_working_set_bytes": 2048,
+            "sample_timestamp_seconds": 1000, "collection_success": 1, "running": 1,
+        }
+        assert 'service="minishop"' in query and f'id="{IDENTITY}"' in query
+        row = {"metric": {"job": "docker-containers", "project": "mca-major-project-1",
+                           "service": "minishop", "id": IDENTITY},
+               "values": [[1000, str(values[field])]]}
+        return httpx.Response(200, json={"status": "success", "data": {"resultType": "matrix", "result": [row]}})
+
+    source = PrometheusClient("http://test", transport=httpx.MockTransport(handler))
+    name = "minishop:" + IDENTITY
+    try:
+        with patch.object(source, "query_container_metrics", return_value=[{"service": "minishop", "container_id": IDENTITY}]), patch("app.services.prometheus_service.time.time", return_value=1000):
+            result = source.query_container_history(name)
+        assert result[0].features == {"cpu_cores": 1.5, "memory_bytes": 2048}
+    finally:
+        source.close()
+
+
+@pytest.mark.parametrize("unavailable,expected", [(False, 422), (True, 503)])
+def test_detection_history_failure_does_not_persist_records(client, unavailable, expected):
+    from app.models.anomaly import Anomaly
+    from app.models.incident import Incident
+
+    class Source:
+        def query_container_metrics(self):
+            return [{"service": "minishop", "container_id": IDENTITY}]
+
+        def query_container_history(self, name, *, lookback_minutes):
+            if unavailable:
+                raise PrometheusError("History unavailable")
+            return observations()[:5]
+
+    app.dependency_overrides[get_prometheus_client] = lambda: Source()
+    register(client)
+    headers = {"Authorization": "Bearer " + login(client).json()["access_token"]}
+    project = client.post("/api/projects", json={"name": "Insufficient history"}, headers=headers).json()
+    resource = client.post("/api/monitoring/container-resources", headers=headers,
+                           json={"project_id": project["id"], "service": "minishop"}).json()
+    response = client.post("/api/anomalies/detect", headers=headers, json={"resource_id": resource["id"]})
+    assert response.status_code == expected
+    if not unavailable:
+        assert "At least 30" in response.json()["detail"]
+    with TestingSessionLocal() as db:
+        assert db.query(Anomaly).count() == db.query(Incident).count() == 0

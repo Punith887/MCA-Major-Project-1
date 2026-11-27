@@ -1,0 +1,169 @@
+DEMO READINESS AUDIT — 23 November 2026, approximately 22:30–22:45 IST
+Scope: existing local Docker stack; no deployment, restart, migration, fault
+injection, firewall change, public exposure, or Git push performed.
+This report supersedes older readiness claims only for the checks listed here.
+
+1. CONTAINERS — VERIFIED WORKING
+Eight application containers remain running. Backend, PostgreSQL, MiniShop,
+Prometheus, Grafana, stats broker and collector report healthy. Frontend responds
+HTTP 200 but has no Docker healthcheck. No crashes observed during this audit.
+Backend image: logging-test, sha256:0cc0c057263b3b21d4412bc4601dc7dcd3fcd5ae7a5bcb32d18f24bc7273a02a
+MiniShop running image: sha256:df9c63fd0a3a92ce63e77c45eab95178c18de807d7169c10c8bbfec9c45255d8
+MiniShop logging candidate: sha256:5a4b3687283f52fc76b72960386113e073a9b9a7eeb297e2472b70a5f54378f5
+PostgreSQL and monitoring volumes were not altered by audit commands.
+
+2. RAM — HIGH PRESSURE
+Initial: 90.5% of 7.79 GiB usable RAM in use; 755 MiB free.
+Later sample: 91.2% in use; 702 MiB free. Containers initially total ~575 MiB.
+Largest process working sets: Memory Compression ~1029 MiB, vmmemWSL ~595 MiB,
+Chrome ~386 MiB, Code ~371/260/181 MiB, Defender ~209 MiB.
+Close unused browser tabs and VS Code windows manually. Keep essential services.
+No process was killed; no memory limits or WSL configuration were changed.
+
+3. MINISHOP — VERIFIED LOCAL BROWSER AND API
+http://127.0.0.1:8011/ opens, displays all three products and assets.
+Browser: added headphones, increased quantity to 2, checked out for INR 1998,
+received simulated order confirmation, and cart became empty.
+Source uses same-origin /api/ requests and /static/ assets: no phone-local API URL.
+Shopping listener: 0.0.0.0:8010 inside container, published only 127.0.0.1:8011.
+Metrics listener: 9100 on private Docker network; operator listener: loopback 9110.
+Buy Now, removal, invalid inputs, session isolation and error handling were
+covered by isolated source tests; Buy Now was not separately clicked live.
+
+4. BACKEND / FRONTEND — VERIFIED WITH EXISTING SESSION
+http://localhost:8000/api/health: HTTP 200, database connected.
+http://localhost:5173/: authenticated dashboard loads, live host charts render.
+Infrastructure displays real container CPU/RAM and registered resources.
+Anomaly list displays persisted observations; incidents page displays 3 existing
+records and detail/history fields. Existing logged-in user is a viewer.
+Viewer cannot acknowledge/resolve incidents or configure automatic detection.
+Fresh credential login was tested only in isolated tests, not against live DB.
+Use localhost:5173 for presenter dashboard; configured CORS allows that origin.
+
+5. POSTGRESQL — VERIFIED HEALTH / BACKEND CONNECTIVITY
+Container healthy; backend health query confirms connection; authenticated
+database-backed pages load. Existing records preserved. No live lifecycle writes.
+
+6. PROMETHEUS — VERIFIED
+All 5 targets UP: aiops-backend, docker-containers, minishop, prometheus,
+windows-exporter. Scrape interval 15 seconds.
+After browser shopping, minishop_http_requests_total reports cart_add=1,
+cart_update=1, checkout=1, all POST status 200. Checkout series was absent before
+the first checkout. Live container and Windows host data appear in AIOps UI.
+
+7. GRAFANA — VERIFIED HEALTH AND QUERY RESULTS
+http://127.0.0.1:3000/api/health: database ok, version 12.0.2.
+Every provisioned dashboard query returned series: backend/Prometheus availability,
+HTTP rate, p95 latency, process memory, CPU. Grafana dashboard visual rendering
+and fresh Grafana login were not tested.
+
+8. ISOLATION FOREST — VERIFIED ISOLATED; LIVE RUN NOT PERFORMED
+Running configuration: minimum 30 valid observations, 60-minute lookback.
+Container history queries use 60-second steps, not one observation per shopper.
+Actual live current MiniShop history returned 11 valid observations at check time.
+Allow approximately 30+ minutes of healthy collection after a gap, then recheck.
+Model uses 100 trees, n_jobs=1 and fixed random seed. Tests cover insufficient
+samples, scoring, persistence, severity and incident linkage. No thresholds changed.
+Live Run detection writes anomaly/audit/incident records and needs approval.
+Normal shopping does not guarantee an anomaly; existing historical records can
+be shown honestly without manufacturing new anomalies.
+
+9. INCIDENT MANAGEMENT — PARTLY VERIFIED; LIVE AUTOMATION BLOCKED
+Creation, severity, deduplication, acknowledgment, resolution and authorization
+pass isolated backend tests. Incident UI tests pass; existing live records load.
+KNOWN BLOCKER: running backend auto_detector_enabled=False. UI correctly says
+Monitoring unavailable. Prepared configuration enables existing worker only.
+HTTP worker detects the private demo_probe HTTP 500 counter; it is a rule-based
+detector, distinct from Isolation Forest and not generic checkout-error detection.
+An older MiniShop resource and an older backend resource reference replaced
+container IDs. Preserve them as history; use current MiniShop resource ending c484.
+Enabling worker may resume polling old enabled resources and report runtime
+mismatch there; changing their configuration requires authorized owner approval.
+
+10. STRUCTURED LOGGING
+Backend JSON request logs verified live. MiniShop currently emits plain access logs.
+Candidate app.py, run.py, structured_logging.py hashes match workspace exactly.
+26 MiniShop source tests pass including JSON rejection logging and secret exclusion.
+Candidate server itself was not deployed or exercised as a running service.
+Recommend deferring replacement: shopping works, and replacement changes runtime
+identity, clears ephemeral carts and needs approved resource registration afterward.
+Advanced log search is disabled; Loki/Alloy absent. Log search/correlation deferred.
+
+11–12. CLOUDFLARE / PHONE — AWAITING APPROVAL AND PHYSICAL TEST
+cloudflared 2026.11.1 installed at C:/Program Files (x86)/cloudflared/cloudflared.exe.
+No running cloudflared process or default user .cloudflared configuration found.
+No public URL created. Phone access NOT TESTED. Loopback URL cannot open on phone.
+Prepared minimal quick tunnel command, ONLY AFTER EXPLICIT APPROVAL:
+  & 'C:/Program Files (x86)/cloudflared/cloudflared.exe' tunnel --url http://127.0.0.1:8011 --no-autoupdate
+This exposes only MiniShop shopping port, not monitoring, DB or backend APIs.
+Keep its process alive and laptop awake. Use actual HTTPS URL printed at startup.
+After approval: open URL on one physical phone, list products, add/update cart,
+checkout, confirm local request logs and Prometheus counters, then recheck health.
+Stop tunnel with Ctrl+C in its owning terminal. For a hidden process, record its
+PID when starting and stop only that PID. No firewall change is required.
+Quick tunnel URL can change on restart; do not print/share a URL until verified.
+
+13. CHANGES MADE
+backend/tests/test_automatic_detection.py: fixed stale authorization expectation.
+Now verifies viewer POST=403, then authorized-role non-owner POST=404. Production
+authentication/authorization code unchanged. Focused rerun passes all 6 tests.
+compose.demo-readiness.yml: prepared backend-only worker enablement, pinned to
+currently running image, uvicorn startup explicitly bypasses Alembic migrations.
+compose.demo-readiness-rollback.yml: same image with worker disabled, also skips
+migrations. Both Compose configurations validate; neither was applied.
+This report added. Existing staged/uncommitted work preserved.
+
+14. TESTS ACTUALLY EXECUTED (SEQUENTIAL, NO NETWORK OR LIVE DB)
+Ephemeral test containers reused existing images, no builds or package installs.
+Read-only workspace mounts, network none, temporary scratch filesystem.
+MiniShop: 26 passed. First invocation failed due to /app import collision with
+backend image; rerun from /workspace/minishop corrected test working directory.
+Backend focused suite: 139 passed, 1 failed (stale test assertion above).
+After test correction: all 6 automatic-detection tests passed. Full suite not rerun.
+Backend files exercised: test_api, test_anomaly_detection, test_anomaly_service,
+test_incident_service, test_incident_api, test_http_detection,
+test_automatic_detection, test_logging. SQLite in-memory fixtures only.
+Frontend: 22 passed across IncidentsPage, ContainerMonitoring, AutomaticDetection;
+one worker and file parallelism disabled. No frontend build.
+Editor diagnostics on changed test: no errors. Compose config --quiet: both pass.
+PostgreSQL concurrency-specific suites and full project tests were not run.
+
+15–16. REMAINING LIMITATIONS / APPROVALS
+P0: public tunnel and one-phone checkout not yet verified.
+P1: automatic HTTP worker disabled; enablement requires backend-only replacement
+and permission for its normal database checkpoint/audit/incident writes.
+P1: live fault generation and incident lifecycle writes require separate approval.
+Current viewer account cannot perform privileged lifecycle/control actions;
+use an existing authorized account, without changing roles for the demonstration.
+RAM remains high. No claim of complete phone-to-incident end-to-end verification.
+P2: advanced log search/correlation, load tests, GCP and new remediation deferred.
+
+17. EXACT DEPLOYMENT AND ROLLBACK (NOT EXECUTED; REQUIRE APPROVAL)
+Run from D:/Projects/MCA-Major-Project-1.
+Enable existing worker, replace ONLY backend, no builds, pulls or migrations:
+  docker compose -f docker-compose.yml -f compose.logging-deploy.yml -f compose.demo-readiness.yml up -d --no-deps --no-build --pull never backend
+Verify backend healthy, database connected, current MiniShop automatic status fresh,
+existing incidents intact, and other container IDs unchanged before fault testing.
+If worker enablement causes problems, functional rollback ONLY backend:
+  docker compose -f docker-compose.yml -f compose.logging-deploy.yml -f compose.demo-readiness-rollback.yml up -d --no-deps --no-build --pull never backend
+Rollback restores the audited image and disabled worker; intentionally retains
+uvicorn-only startup instead of original migration-running shell command. It does
+not delete records written by approved worker cycles or restore old container ID.
+No MiniShop deployment is recommended or performed, so no MiniShop rollback needed.
+No live changes made in this audit require rollback. To reverse the test correction,
+remove only the five newly added lines; do not reset the file or discard staged work.
+
+Approved future fault demonstration procedure (NOT authorized/executed):
+First verify current-runtime registration, enabled worker, fresh successful baseline,
+private operator status unarmed, and available emergency disable. With credentials
+kept inside MiniShop, call private port 9110 /demo/activate once, /demo/probe once
+(expected 500), then /demo/probe once (expected 200); verify unarmed status. Never
+blindly retry uncertain activation. Allow scrape plus worker interval, inspect new
+incident and unchanged duplicate behavior. Existing old image may rate-limit disable;
+stop control requests and wait 60-second TTL if necessary. Normal shopping is
+independent of this probe. A second successful probe is NOT autonomous recovery.
+
+18. ASSESSMENT
+Local shopping, backend/DB, live telemetry and existing records are demo-usable.
+Mobile readiness is pending tunnel approval and a physical phone test. Automatic
+HTTP detection needs the prepared approved backend change. No 100% readiness claim.

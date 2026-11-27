@@ -1,0 +1,3 @@
+services:
+  frontend:
+    image: mca-major-project-1-frontend:logs-v2

@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+import logging
 
 from ai_engine.anomaly_detector import ScoredObservation
 from app.core.config import Settings, get_settings
@@ -13,6 +14,9 @@ from app.models.audit_log import AuditLog
 from app.models.anomaly import Anomaly
 from app.models.incident import Incident, IncidentSeverity, IncidentStatus
 from app.models.infrastructure_resource import InfrastructureResource
+from minishop.structured_logging import configure_logging, event as log_event
+
+log = configure_logging("backend", get_settings().environment, get_settings().log_file)
 
 
 class MonitoredResourceUnavailableError(ValueError):
@@ -129,6 +133,11 @@ def persist_anomalies(
             )
         )
         db.commit()
+
+        log_event(log, logging.INFO, "ML detection completed", action="anomaly_detection_completed",
+              category="ml_engine", sample_count=len(observations),
+              anomalies_created=len(created), incidents_created=incidents_created,
+              incident_id=str(active_incident.id) if active_incident and created else None)
     except MonitoredResourceUnavailableError:
         db.rollback()
         raise
@@ -202,3 +211,4 @@ def _timestamp_key(timestamp: datetime) -> datetime:
     if timestamp.tzinfo is None:
         return timestamp
     return timestamp.astimezone(timezone.utc).replace(tzinfo=None)
+

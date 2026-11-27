@@ -1,0 +1,6 @@
+# Apply only after explicit backend-replacement approval.
+# Existing schema only: intentionally bypass the image's automatic Alembic startup.
+services:
+  backend:
+    image: mca-major-project-1-backend:g1
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

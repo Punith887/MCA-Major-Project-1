@@ -1,0 +1,7 @@
+FROM mca-major-project-1-backend:pre-logs-v1
+
+WORKDIR /app
+
+COPY backend/app ./app
+COPY ai_engine ./ai_engine
+COPY minishop/structured_logging.py ./minishop/structured_logging.py

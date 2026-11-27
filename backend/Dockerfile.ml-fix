@@ -1,0 +1,6 @@
+# Optional deployment preparation only; no build/replacement authorized yet.
+# Reuse the exact audited backend dependencies; do not install anything.
+FROM mca-major-project-1-backend:ml-audit-base
+COPY ai_engine/anomaly_detector.py /app/ai_engine/anomaly_detector.py
+# Avoid the base image's migration-running startup.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

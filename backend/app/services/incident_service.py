@@ -9,6 +9,11 @@ from app.models.incident import Incident, IncidentStatus
 from app.models.infrastructure_resource import InfrastructureResource
 from app.models.project import Project
 from app.models.user import User, UserRole
+import logging
+from app.core.config import get_settings
+from minishop.structured_logging import configure_logging, event as log_event
+
+log = configure_logging("backend", get_settings().environment, get_settings().log_file)
 
 
 class IncidentNotFoundError(ValueError):
@@ -113,6 +118,8 @@ def _transition_incident(
             },
         ))
         db.commit()
+        log_event(log, logging.INFO, "Incident updated", action=action,
+                  category="incident_management", incident_id=str(incident.id))
         return incident
     except Exception:
         db.rollback()

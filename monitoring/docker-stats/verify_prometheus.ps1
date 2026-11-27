@@ -7,14 +7,15 @@ function Query-Prometheus([string]$Expression) {
     return $response.data.result
 }
 
-$expected = @('backend', 'frontend', 'postgres', 'prometheus', 'grafana')
+$required = @('backend', 'frontend', 'postgres', 'prometheus', 'grafana')
+$expected = @($required + 'minishop')
 $ids = @{}
 foreach ($id in (docker ps -q --filter label=com.docker.compose.project=mca-major-project-1)) {
     $container = docker inspect $id | ConvertFrom-Json
     $service = $container.Config.Labels.'com.docker.compose.service'
     if ($expected -contains $service) { $ids[$service] = $container.Id }
 }
-if ($ids.Count -ne 5) { throw 'Expected five running MCA service identities' }
+if ($ids.Count -ne 6) { throw 'Expected six running MCA service identities' }
 $targets = (Invoke-RestMethod 'http://127.0.0.1:9090/api/v1/targets' -TimeoutSec 10).data.activeTargets
 $target = @($targets | Where-Object { $_.labels.job -eq 'docker-containers' })
 if ($target.Count -ne 1 -or $target[0].health -ne 'up') { throw 'Collector target is not UP' }
@@ -32,7 +33,7 @@ $summary = @{}
 foreach ($service in $expected) { $summary[$service] = [ordered]@{ service=$service; id=$ids[$service] } }
 foreach ($entry in $expressions.GetEnumerator()) {
     $rows = @(Query-Prometheus $entry.Value)
-    if ($rows.Count -ne 5) { throw "Expected five series: $($entry.Key)" }
+    if ($rows.Count -ne 6) { throw "Expected six series: $($entry.Key)" }
     $seen = @{}
     foreach ($row in $rows) {
         $service = $row.metric.service
@@ -58,7 +59,7 @@ $end = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $start = $end - 120
 $query = [Uri]::EscapeDataString('aiops_container_sample_timestamp_seconds' + $selector)
 $history = (Invoke-RestMethod "http://127.0.0.1:9090/api/v1/query_range?query=$query&start=$start&end=$end&step=15s" -TimeoutSec 10).data.result
-if (@($history).Count -ne 5) { throw 'History missing' }
+if (@($history).Count -ne 6) { throw 'History missing' }
 foreach ($series in $history) {
     if (@($series.values | ForEach-Object { $_[1] } | Select-Object -Unique).Count -lt 2) {
         throw 'Need at least two advancing collection timestamps per service'

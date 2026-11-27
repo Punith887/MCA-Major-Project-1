@@ -1,0 +1,5 @@
+services:
+  backend:
+    environment:
+      LOG_SEARCH_ENABLED: "true"
+      LOG_SOURCE_RESOURCES: '{"backend":"9cbe5e98-0874-4214-960c-9340edbac4df","minishop":"bc495214-3e15-46a1-8228-0a851d83559b"}'

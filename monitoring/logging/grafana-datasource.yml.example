@@ -1,0 +1,10 @@
+# Optional operator-only datasource. Do NOT install in shared tenant Grafana.
+# Project users access logs through FastAPI authorization, not direct Loki.
+apiVersion: 1
+datasources:
+  - name: AIOps Logs (operator only)
+    uid: aiops-logs
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false

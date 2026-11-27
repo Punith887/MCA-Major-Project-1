@@ -14,6 +14,7 @@ COPY backend/app ./app
 COPY backend/alembic.ini ./alembic.ini
 COPY backend/alembic ./alembic
 COPY ai_engine ./ai_engine
+COPY minishop/structured_logging.py ./minishop/structured_logging.py
 
 USER app
 EXPOSE 8000

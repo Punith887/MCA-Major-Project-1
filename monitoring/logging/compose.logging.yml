@@ -1,0 +1,72 @@
+# PREPARATION ONLY. Separate approval required before any rollout.
+# Paths relative to repository docker-compose.yml (first Compose file).
+services:
+  backend:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      LOG_FILE: /var/log/aiops/events.jsonl
+      LOG_SEARCH_ENABLED: "false"
+      LOKI_URL: http://loki:3100
+      LOG_SOURCE_RESOURCES: "{}"
+    volumes:
+      - backend_log_files:/var/log/aiops
+    networks: [logs]
+  minishop:
+    environment:
+      LOG_FILE: /var/log/aiops/events.jsonl
+    volumes:
+      - minishop_log_files:/var/log/aiops
+  loki:
+    profiles: [logging]
+    image: ${LOKI_IMAGE:?Set a reviewed Loki image digest before deployment}
+    command: ["-config.file=/etc/loki/config.yml"]
+    user: "10001:10001"
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./monitoring/logging/loki.yml:/etc/loki/config.yml:ro
+      - loki_storage:/loki
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    networks: [logs]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+  alloy:
+    profiles: [logging]
+    image: ${ALLOY_IMAGE:?Set a reviewed Alloy image digest before deployment}
+    command: ["run", "--storage.path=/var/lib/alloy", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting", "/etc/alloy/config.alloy"]
+    user: "10001:10001"
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./monitoring/logging/config.alloy:/etc/alloy/config.alloy:ro
+      - backend_log_files:/logs/backend:ro
+      - minishop_log_files:/logs/minishop:ro
+      - alloy_positions:/var/lib/alloy
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
+    networks: [logs]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+networks:
+  logs:
+    internal: true
+volumes:
+  backend_log_files:
+    external: true
+  minishop_log_files:
+    external: true
+  loki_storage:
+    external: true
+  alloy_positions:
+    external: true

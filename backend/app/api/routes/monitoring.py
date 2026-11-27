@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -19,6 +20,27 @@ from app.services.prometheus_service import (
 )
 
 router = APIRouter(prefix="/monitoring", tags=["monitoring"])
+
+
+@router.post("/resources/{resource_id}/http-detect")
+def detect_minishop_http(
+    resource_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    prometheus: PrometheusClient = Depends(get_prometheus_client),
+):
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.services.http_detection_service import (
+        detect_http_failure, HttpResourceNotFound, HttpRuntimeMismatch,
+    )
+    try:
+        return detect_http_failure(db, user, resource_id, prometheus)
+    except HttpResourceNotFound:
+        raise HTTPException(status_code=404, detail="MiniShop resource not found.") from None
+    except HttpRuntimeMismatch:
+        raise HTTPException(status_code=409, detail="Register the current MiniShop runtime first.") from None
+    except (PrometheusError, SQLAlchemyError):
+        raise HTTPException(status_code=503, detail="HTTP detection unavailable; no checkpoint advanced.") from None
 
 
 @router.get("/container-metrics", response_model=ContainerMetricsResponse)
@@ -119,7 +141,9 @@ def register_container_resource(
         samples = prometheus.query_container_metrics()
     except PrometheusError as exc:
         raise HTTPException(status_code=503, detail="Fresh container metrics are unavailable.") from exc
-    sample = next(item for item in samples if item["service"] == payload.service)
+    sample = next((item for item in samples if item["service"] == payload.service), None)
+    if sample is None:
+        raise HTTPException(status_code=503, detail="Fresh metrics for this container are unavailable.")
     name = f'{payload.service}:{sample["container_id"]}'
     existing = db.scalar(select(InfrastructureResource).where(
         InfrastructureResource.project_id == project.id,

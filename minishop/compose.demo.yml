@@ -1,0 +1,13 @@
+# Opt in only after deployment approval; no demo port is published.
+services:
+  minishop:
+    environment:
+      MINISHOP_DEMO_ENABLED: "true"
+      MINISHOP_DEMO_SECRET_FILE: /run/secrets/minishop_demo
+    volumes:
+      - type: bind
+        source: ${MINISHOP_DEMO_SECRET_PATH:?Provide an absolute operator secret file path outside the repository}
+        target: /run/secrets/minishop_demo
+        read_only: true
+        bind:
+          create_host_path: false

@@ -88,3 +88,21 @@ def test_detector_rejects_invalid_contamination():
             minimum_samples=10,
             contamination=0.5,
         )
+
+
+@pytest.mark.parametrize("bad_value", [None, "unavailable", float("inf"), float("-inf")])
+def test_detector_filters_invalid_feature_without_losing_valid_history(bad_value):
+    observations = make_observations(40)
+    observations[0].features["cpu_cores"] = bad_value
+    scores = detect_anomalies(observations, minimum_samples=30, contamination=0.05)
+    assert len(scores) == 39
+    assert observations[0].timestamp not in {score.timestamp for score in scores}
+
+
+def test_detector_missing_feature_and_deterministic_normal_history():
+    observations = make_observations(40)
+    del observations[0].features["memory_bytes"]
+    first = detect_anomalies(observations, minimum_samples=30, contamination=0.05)
+    assert first == detect_anomalies(observations, minimum_samples=30, contamination=0.05)
+    assert len(first) == 39
+    assert sum(not row.is_anomaly for row in first) >= 35

@@ -1,0 +1,7 @@
+# Prepared only: explicit approval required before building/replacing backend.
+services:
+  backend:
+    image: mca-major-project-1-backend:ml-validation-fix
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      AUTO_DETECTOR_ENABLED: "false"

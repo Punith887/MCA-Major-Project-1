@@ -1,0 +1,7 @@
+services:
+  backend:
+    image: mca-major-project-1-backend:logs-v1
+  frontend:
+    image: mca-major-project-1-frontend:logs-v1
+  minishop:
+    image: mca-major-project-1-minishop:logs-v1

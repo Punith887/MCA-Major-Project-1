@@ -1,0 +1,8 @@
+# Prepared only. Requires explicit approval: replaces backend and enables
+# existing automatic HTTP detection, which writes checkpoints/incidents.
+services:
+  backend:
+    image: sha256:0cc0c057263b3b21d4412bc4601dc7dcd3fcd5ae7a5bcb32d18f24bc7273a02a
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      AUTO_DETECTOR_ENABLED: "true"

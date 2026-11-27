@@ -74,3 +74,28 @@ export interface DeploymentRecord {
 export interface ApiError {
   detail?: string;
 }
+
+export type LogSeverity = "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL" | "UNKNOWN";
+export type LogCategory = "minishop" | "backend" | "authentication" | "ml_engine" | "incident_management";
+
+export interface LogEvent {
+  method?: string;
+  error_category?: string;
+  event_id: string;
+  timestamp: string;
+  service: "backend" | "minishop";
+  category: LogCategory;
+  severity: LogSeverity;
+  message: string;
+  status_code?: number;
+  request_id?: string;
+  incident_id?: string;
+}
+
+export interface LogSearchResponse {
+  events: LogEvent[];
+  truncated: boolean;
+  invalid_entries: number;
+  matched_within_cap: number;
+  has_more: boolean;
+}

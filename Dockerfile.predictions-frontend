@@ -1,0 +1,8 @@
+FROM mca-major-project-1-frontend:logs-v2
+
+WORKDIR /app
+
+COPY frontend/src/types/predictions.ts ./src/types/predictions.ts
+COPY frontend/src/services/predictions.ts ./src/services/predictions.ts
+COPY frontend/src/pages/PredictiveAnalyticsPage.tsx ./src/pages/PredictiveAnalyticsPage.tsx
+COPY frontend/src/App.tsx ./src/App.tsx

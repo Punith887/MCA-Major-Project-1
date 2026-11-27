@@ -1,0 +1,9 @@
+FROM mca-major-project-1-minishop:logging-test
+
+WORKDIR /app
+
+COPY app.py ./app.py
+COPY faults.py ./faults.py
+COPY structured_logging.py ./structured_logging.py
+COPY run.py ./run.py
+COPY static ./static

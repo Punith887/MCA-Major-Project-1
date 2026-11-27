@@ -1,0 +1,32 @@
+// Dedicated sanitized files only; no Docker socket or host log access.
+loki.source.file "applications" {
+  targets = [
+    {__path__ = "/logs/backend/events.jsonl", source = "backend"},
+    {__path__ = "/logs/minishop/events.jsonl", source = "minishop"},
+  ]
+  forward_to = [loki.process.timestamps.receiver]
+}
+loki.process "timestamps" {
+  stage.json {
+    expressions = { timestamp = "timestamp" }
+  }
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  max_streams = 4
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+    batch_size = "64KiB"
+    batch_wait = "2s"
+    remote_timeout = "5s"
+    min_backoff_period = "500ms"
+    max_backoff_period = "5s"
+    max_backoff_retries = 3
+  }
+  // No disk WAL: finite retry budget; dropped delivery must be treated as gaps.
+}

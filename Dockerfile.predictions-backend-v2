@@ -1,0 +1,8 @@
+FROM mca-major-project-1-backend:predictions-v1
+
+WORKDIR /app
+
+COPY backend/app/services/prometheus_service.py ./app/services/prometheus_service.py
+COPY backend/app/services/prediction_service.py ./app/services/prediction_service.py
+COPY backend/app/schemas/predictions.py ./app/schemas/predictions.py
+COPY backend/app/api/routes/predictions.py ./app/api/routes/predictions.py

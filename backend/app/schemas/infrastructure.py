@@ -28,4 +28,4 @@ class ResourceRead(BaseModel):
 
 class ContainerResourceCreate(BaseModel):
     project_id: UUID
-    service: Literal["backend", "frontend", "postgres", "prometheus", "grafana"]
+    service: Literal["backend", "frontend", "postgres", "prometheus", "grafana", "minishop"]

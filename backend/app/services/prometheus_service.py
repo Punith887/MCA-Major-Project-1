@@ -1,4 +1,4 @@
-from collections import defaultdict
+﻿from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
@@ -47,6 +47,36 @@ class PrometheusClient:
     def close(self) -> None:
         self._client.close()
 
+    def query_minishop_http(self) -> dict[str, object]:
+        """One scrape's counter and process identity; never turn missing data into zero."""
+        now = time.time()
+        selectors = {
+            "counter": 'minishop_http_requests_total{job="minishop",instance="minishop:9100",route="demo_probe",method="POST",status="500"}',
+            "process_start": 'minishop_process_start_time_seconds{job="minishop",instance="minishop:9100"}',
+            "up": 'up{job="minishop",instance="minishop:9100"}',
+        }
+        values, stamps = {}, []
+        try:
+            for key, selector in selectors.items():
+                data = self._get_json("/api/v1/query", {"query": selector + "[60s]", "time": now})["data"]
+                rows = data["result"]
+                if data["resultType"] != "matrix" or len(rows) != 1:
+                    raise ValueError("Missing or ambiguous HTTP telemetry")
+                stamp, raw = rows[0]["values"][-1]
+                stamp, value = float(stamp), float(raw)
+                if not math.isfinite(value) or value < 0 or not math.isfinite(stamp) or not 0 <= now - stamp <= 45:
+                    raise ValueError("Invalid or stale HTTP telemetry")
+                values[key] = value
+                stamps.append(stamp)
+            if len(set(stamps)) != 1 or values["up"] != 1 or not values["counter"].is_integer() or not 0 < values["process_start"] <= stamps[0]:
+                raise ValueError("Inconsistent HTTP scrape")
+            samples = self.query_container_metrics()
+            shop = next(item for item in samples if item["service"] == "minishop")
+            return {"counter": int(values["counter"]), "process_start": values["process_start"],
+                    "sample_time": stamps[0], "container_id": shop["container_id"]}
+        except (KeyError, IndexError, TypeError, ValueError, StopIteration) as exc:
+            raise PrometheusError("Fresh coherent MiniShop HTTP telemetry unavailable.") from exc
+
     def query_container_metrics(self) -> list[dict[str, object]]:
         """Read a complete, fresh snapshot of the fixed local Compose scope.
 
@@ -72,7 +102,9 @@ class PrometheusClient:
         rows = data.get("result")
         if not isinstance(rows, list):
             raise PrometheusError("Invalid container metrics response.")
-        expected = {"backend", "frontend", "postgres", "prometheus", "grafana"}
+        required = {"backend", "frontend", "postgres", "prometheus"}
+        optional = {"grafana", "minishop"}
+        allowed = required | optional
         grouped: dict[tuple[str, str], dict[str, float]] = {}
         for row in rows:
             try:
@@ -81,7 +113,7 @@ class PrometheusClient:
                 field = labels["__name__"].removeprefix("aiops_container_")
                 if (labels["job"] != "docker-containers"
                         or labels["project"] != "mca-major-project-1"
-                        or service not in expected
+                        or service not in allowed
                         or not re.fullmatch(r"[0-9a-f]{64}", identity)
                         or field not in fields):
                     raise ValueError("Unexpected metric identity")
@@ -100,6 +132,17 @@ class PrometheusClient:
         result = []
         seen = set()
         for (service, identity), values in sorted(grouped.items()):
+            if service in optional and (
+                not (fields - {"cpu_percent"}) <= values.keys()
+                or values.get("running") != 1
+                or values.get("collection_success") != 1
+                or not 0 <= now - values.get("sample_timestamp_seconds", 0) <= 60
+                or values.get("memory_working_set_bytes", math.inf)
+                > values.get("memory_usage_bytes", -1)
+            ):
+                # Optional services may have stopped or missing collector samples.
+                # This must not make the four core services unavailable.
+                continue
             if (service in seen or not (fields - {"cpu_percent"}) <= values.keys()
                     or values["running"] != 1 or values["collection_success"] != 1
                     or not 0 <= now - values["sample_timestamp_seconds"] <= 60
@@ -114,8 +157,8 @@ class PrometheusClient:
                 "memory_working_set_bytes": values["memory_working_set_bytes"],
                 "memory_limit_bytes": values["memory_limit_bytes"],
             })
-        if seen != expected:
-            raise PrometheusMetricsMissingError("Expected fresh metrics for all five local services.")
+        if not required.issubset(seen):
+            raise PrometheusMetricsMissingError("Expected fresh metrics for all four core local services.")
         return result
 
     def active_jobs(self) -> set[str]:
@@ -133,7 +176,7 @@ class PrometheusClient:
     ) -> list[MetricObservation]:
         """Bounded history for one runtime; source time is the deduplication key."""
         service, separator, identity = resource_name.partition(":")
-        if (not separator or service not in {"backend", "frontend", "postgres", "prometheus", "grafana"}
+        if (not separator or service not in {"backend", "frontend", "postgres", "prometheus", "grafana", "minishop"}
                 or not re.fullmatch(r"[0-9a-f]{64}", identity)
                 or not 1 <= lookback_minutes <= 1440):
             raise PrometheusError("Invalid container history scope.")
@@ -393,3 +436,4 @@ class PrometheusClient:
     @staticmethod
     def _quote_label_value(value: str) -> str:
         return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+

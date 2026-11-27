@@ -2,6 +2,9 @@ import { Activity, ExternalLink, Plus, Server } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "../services/api";
 import ContainerMonitoring from "../components/ContainerMonitoring";
+import AutomaticDetection from "../components/AutomaticDetection";
+import DemonstrationMode from "../components/DemonstrationMode";
+import { useAuth } from "../context/AuthContext";
 import {
   createProject,
   listMonitoringResources,
@@ -12,6 +15,8 @@ import {
 } from "../services/monitoring";
 
 export default function MonitoringPage() {
+  const { user } = useAuth();
+  const canManage = user?.role === "admin" || user?.role === "devops_engineer";
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [resources, setResources] = useState<MonitoringResource[]>([]);
   const [projectName, setProjectName] = useState("");
@@ -94,6 +99,8 @@ export default function MonitoringPage() {
       </section>
 
       <ContainerMonitoring projectId={selectedProjectId} onRegistered={refresh} />
+      <DemonstrationMode resources={resources.filter(resource => resource.project_id === selectedProjectId)} canManage={canManage} />
+      <AutomaticDetection resources={resources.filter(resource => resource.project_id === selectedProjectId)} canManage={canManage} />
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}

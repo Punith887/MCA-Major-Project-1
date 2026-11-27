@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from unittest.mock import patch
+from sqlalchemy.exc import SQLAlchemyError
 
 from ai_engine.anomaly_detector import ScoredObservation
 from app.core.config import Settings
@@ -16,6 +18,16 @@ from app.services.anomaly_service import (
 )
 from app.core.security import hash_password
 from conftest import TestingSessionLocal
+
+
+def test_failed_commit_rolls_back_anomalies_and_linked_incident(client):
+    user, resources = create_monitoring_resources(resource_count=1, project_count=1)
+    with TestingSessionLocal() as db:
+        with patch.object(db, "commit", side_effect=SQLAlchemyError("test failure")):
+            with pytest.raises(SQLAlchemyError):
+                persist_anomalies(db, user.id, resources[0], [observation(0)])
+        assert db.query(Anomaly).count() == 0
+        assert db.query(Incident).count() == 0
 
 
 def create_monitoring_resources(

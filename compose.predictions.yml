@@ -1,0 +1,5 @@
+services:
+  backend:
+    image: mca-major-project-1-backend:predictions-v1
+  frontend:
+    image: mca-major-project-1-frontend:predictions-v1

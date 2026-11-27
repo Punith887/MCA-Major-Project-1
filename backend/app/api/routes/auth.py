@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
@@ -5,10 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
 from app.core.security import create_access_token
+from app.core.config import get_settings
 from app.database.connection import get_db
 from app.models.user import User
 from app.schemas.auth import TokenResponse, UserRead, UserRegister
 from app.services.auth import authenticate_user, register_user
+from minishop.structured_logging import configure_logging, event as log_event
+
+log = configure_logging("backend", get_settings().environment, get_settings().log_file)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -34,11 +40,13 @@ def login(
 ) -> TokenResponse:
     user = authenticate_user(db, form.username, form.password)
     if user is None:
+        log_event(log, logging.WARNING, "Authentication attempt failed", action="login_failed", category="authentication")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    log_event(log, logging.INFO, "Authentication succeeded", action="login_success", category="authentication")
     return TokenResponse(access_token=create_access_token(user.id), user=user)
 
 

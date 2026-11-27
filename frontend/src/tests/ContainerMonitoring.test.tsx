@@ -22,6 +22,7 @@ it("shows real units and registers the selected runtime with the project", async
   const refresh = vi.fn().mockResolvedValue(undefined);
   render(<MemoryRouter><ContainerMonitoring projectId="project-1" onRegistered={refresh} /></MemoryRouter>);
   await screen.findByText(/CPU: 150.00%/);
+  expect(screen.getByRole("option", {name: "minishop"})).toBeTruthy();
   expect(screen.getByText(/RAM: 1.00 MiB/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Register selected container" }));
   await waitFor(() => expect(registerContainerResource).toHaveBeenCalledWith("project-1", "backend"));

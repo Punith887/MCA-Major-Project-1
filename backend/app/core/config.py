@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -13,6 +14,21 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("")
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     prometheus_url: str = "http://localhost:9090"
+    auto_detector_enabled: bool = False
+    log_file: str = ""
+    loki_url: str = "http://loki:3100"
+    log_search_enabled: bool = False
+    log_reader_mode: Literal["file", "loki"] = "loki"
+    # Operator-provisioned source -> resource binding. Never inferred from a name.
+    log_source_resources: dict[str, UUID] = Field(default_factory=dict)
+
+    @field_validator("log_source_resources")
+    @classmethod
+    def validate_log_sources(cls, value):
+        if not set(value).issubset({"backend", "minishop"}):
+            raise ValueError("Unsupported log source")
+        return value
+
     local_explanation_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.:-]*$")
     anomaly_lookback_minutes: int = Field(default=60, ge=15, le=1440)
     anomaly_minimum_samples: int = Field(default=30, ge=10, le=10000)

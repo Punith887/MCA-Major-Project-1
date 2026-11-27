@@ -1,0 +1,37 @@
+# Preparation only. Do not apply until deployment is explicitly approved.
+# Pre-provision these external volumes with directories writable by each service's
+# actual UID. Give backend read/traverse access to MiniShop via a dedicated group
+# or ACL (including rotated files). Verify as the runtime UID, not root.
+# Do not use world-writable permissions or change service users/commands.
+# Existing networks, health checks, commands and other volumes are inherited.
+# Registration preparation (authenticated Admin API/UI only; no SQL writes):
+# Project: 173a7443-8862-4412-8cea-e9c45efdcb20
+# GET /api/monitoring/resources: reuse only resources owned by this project.
+# POST /api/monitoring/resources with project_id and a verified healthy
+# prometheus_job supports stable logical resources (verify actual job names).
+# For container incident evidence, use POST /api/monitoring/container-resources
+# with project_id and service backend/minishop AFTER approved recreation;
+# it resolves the current container ID from fresh telemetry.
+# Record returned UUIDs and verify them with GET /api/monitoring/resources.
+# Set LOG_SOURCE_RESOURCES to the verified backend/minishop UUID mapping only.
+# Never reuse Viewer resources. Keep search disabled until the operator confirms
+# controlled-demo, system-wide Admin access: records have NO tenant attribution.
+services:
+  backend:
+    environment:
+      LOG_READER_MODE: file
+      LOG_SEARCH_ENABLED: "false"
+      LOG_FILE: /var/log/aiops/backend/events.jsonl
+    volumes:
+      - logs_local_backend:/var/log/aiops/backend
+      - logs_local_minishop:/var/log/aiops/minishop:ro
+  minishop:
+    environment:
+      LOG_FILE: /var/log/aiops/minishop/events.jsonl
+    volumes:
+      - logs_local_minishop:/var/log/aiops/minishop
+volumes:
+  logs_local_backend:
+    external: true
+  logs_local_minishop:
+    external: true
