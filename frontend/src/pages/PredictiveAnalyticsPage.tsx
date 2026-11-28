@@ -1,4 +1,6 @@
 ﻿import { useEffect, useState } from "react";
+import AutomaticPredictiveMonitoring from "../components/AutomaticPredictiveMonitoring";
+import { useAuth } from "../context/AuthContext";
 import {
   Activity,
   Cpu,
@@ -401,6 +403,11 @@ function MetricCard({
 }
 
 export default function PredictiveAnalyticsPage() {
+  const { user } = useAuth();
+
+  const canManageMonitoring =
+    user?.is_active === true &&
+    (user.role === "admin" || user.role === "devops_engineer");
   const [resource, setResource] = useState<PredictionResource>("host");
   const [data, setData] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -526,6 +533,10 @@ export default function PredictiveAnalyticsPage() {
           Refresh forecasts
         </button>
       </section>
+
+      {resource === "minishop" && canManageMonitoring && (
+        <AutomaticPredictiveMonitoring key={user?.id} />
+      )}
 
       {loading && (
         <div role="status" className="panel flex h-36 items-center justify-center text-sm text-slate-500">
@@ -793,6 +804,7 @@ export default function PredictiveAnalyticsPage() {
     </div>
   );
 }
+
 
 
 

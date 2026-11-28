@@ -748,3 +748,130 @@ it("displays suggested actions and advisory restrictions", async () => {
   expect(screen.getByText(/No actions are executed automatically/)).toBeTruthy();
 });
 
+
+
+const authState = vi.hoisted(() => ({
+  user: {
+    id: "test-user",
+    role: "viewer",
+    is_active: true,
+  } as {
+    id: string;
+    role: string;
+    is_active: boolean;
+  } | null,
+}));
+
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({
+    user: authState.user,
+    isLoading: false,
+  }),
+}));
+
+vi.mock("../components/AutomaticPredictiveMonitoring", () => ({
+  default: () => <div>Automatic Predictive Monitoring</div>,
+}));
+
+afterEach(() => {
+  authState.user = {
+    id: "test-user",
+    role: "viewer",
+    is_active: true,
+  };
+});
+
+
+
+async function selectMiniShop() {
+  vi.mocked(getHostPredictions)
+    .mockResolvedValue(makeResponse());
+
+  vi.mocked(getMiniShopPredictions)
+    .mockResolvedValue(makeMiniShopResponse());
+
+  render(<PredictiveAnalyticsPage />);
+
+  await screen.findByText("25.00%");
+
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "Resource" }),
+    "minishop",
+  );
+
+  await screen.findByText("12.00%");
+}
+
+it.each(["admin", "devops_engineer"])(
+  "shows automatic monitoring for active %s",
+  async (role) => {
+    authState.user = {
+      id: "authorized-user",
+      role,
+      is_active: true,
+    };
+
+    await selectMiniShop();
+
+    expect(screen.getByText(
+      "Automatic Predictive Monitoring"
+    )).toBeTruthy();
+  },
+);
+
+it("hides automatic monitoring from viewers", async () => {
+  await selectMiniShop();
+
+  expect(screen.queryByText(
+    "Automatic Predictive Monitoring"
+  )).toBeNull();
+});
+
+it("hides monitoring from inactive administrators", async () => {
+  authState.user = {
+    id: "inactive-admin",
+    role: "admin",
+    is_active: false,
+  };
+
+  await selectMiniShop();
+
+  expect(screen.queryByText(
+    "Automatic Predictive Monitoring"
+  )).toBeNull();
+});
+
+it("hides monitoring without an authenticated user", async () => {
+  authState.user = null;
+
+  await selectMiniShop();
+
+  expect(screen.queryByText(
+    "Automatic Predictive Monitoring"
+  )).toBeNull();
+});
+
+it("hides monitoring when switching back to host", async () => {
+  authState.user = {
+    id: "test-admin",
+    role: "admin",
+    is_active: true,
+  };
+
+  await selectMiniShop();
+
+  expect(screen.getByText(
+    "Automatic Predictive Monitoring"
+  )).toBeTruthy();
+
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "Resource" }),
+    "host",
+  );
+
+  await screen.findByText("25.00%");
+
+  expect(screen.queryByText(
+    "Automatic Predictive Monitoring"
+  )).toBeNull();
+});

@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI
 from contextlib import asynccontextmanager
 import asyncio
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,18 +27,49 @@ settings = get_settings()
 async def lifespan(app):
     configure_server_logging("backend", settings.environment, settings.log_file)
     worker = None
-    if settings.auto_detector_enabled:
-        from app.database.connection import engine, SessionLocal
-        from app.services.automatic_detection import AutomaticDetector
-        from app.services.prometheus_service import PrometheusClient
-        worker = AutomaticDetector(engine, SessionLocal, lambda: PrometheusClient(
-            settings.prometheus_url, timeout_seconds=2))
-        worker.start()
+    predictive_worker = None
+
     try:
+        if settings.auto_detector_enabled:
+            from app.database.connection import engine, SessionLocal
+            from app.services.automatic_detection import AutomaticDetector
+            from app.services.prometheus_service import PrometheusClient
+
+            worker = AutomaticDetector(
+                engine, SessionLocal,
+                lambda: PrometheusClient(
+                    settings.prometheus_url, timeout_seconds=2
+                ),
+            )
+            worker.start()
+
+        if (
+            settings.predictive_monitor_enabled
+            and settings.predictive_monitor_resource_id is not None
+        ):
+            from app.database.connection import engine, SessionLocal
+            from app.services.automatic_prediction import AutomaticPredictor
+            from app.services.prometheus_service import PrometheusClient
+
+            predictive_worker = AutomaticPredictor(
+                engine,
+                SessionLocal,
+                lambda: PrometheusClient(
+                    settings.prometheus_url, timeout_seconds=2
+                ),
+                settings,
+            )
+            predictive_worker.start()
+
         yield
+
     finally:
-        if worker:
-            await asyncio.to_thread(worker.stop)
+        try:
+            if predictive_worker is not None:
+                await asyncio.to_thread(predictive_worker.stop)
+        finally:
+            if worker is not None:
+                await asyncio.to_thread(worker.stop)
 
 
 app = FastAPI(
@@ -73,7 +104,10 @@ api_router.include_router(logs_router)
 api_router.include_router(auth.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(monitoring.router)
+from app.api.routes import automatic_prediction
+
 api_router.include_router(predictions.router)
+api_router.include_router(automatic_prediction.router)
 from app.api.routes.automatic_detection import router as automatic_detection_router
 api_router.include_router(automatic_detection_router)
 from app.api.routes.demonstration_mode import router as demonstration_mode_router
@@ -90,4 +124,6 @@ Instrumentator(
     excluded_handlers=["/metrics"],
     should_group_status_codes=False,
 ).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
+
 

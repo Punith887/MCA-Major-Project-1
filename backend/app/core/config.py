@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     prometheus_url: str = "http://localhost:9090"
     auto_detector_enabled: bool = False
+    predictive_monitor_enabled: bool = False
+    predictive_monitor_interval_seconds: int = Field(
+        default=300, ge=300, le=3600
+    )
+    predictive_monitor_resource_id: UUID | None = None
     log_file: str = ""
     loki_url: str = "http://loki:3100"
     log_search_enabled: bool = False
@@ -93,3 +98,4 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+

@@ -3,6 +3,8 @@ from app.models.audit_log import AuditLog
 from app.models.deployment import Deployment
 from app.models.incident import Incident
 from app.models.infrastructure_resource import InfrastructureResource
+from app.models.predictive_alert import PredictiveAlert
+from app.models.predictive_risk_state import PredictiveRiskState
 from app.models.project import Project
 from app.models.user import User
 
@@ -12,6 +14,10 @@ __all__ = [
     "Deployment",
     "Incident",
     "InfrastructureResource",
+    "PredictiveAlert",
+    "PredictiveRiskState",
     "Project",
     "User",
 ]
+
+
