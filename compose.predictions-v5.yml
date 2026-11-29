@@ -1,0 +1,9 @@
+services:
+  backend:
+    image: mca-major-project-1-backend:predictions-v5
+    environment:
+      PREDICTIVE_MONITOR_ENABLED: "false"
+      PREDICTIVE_MONITOR_INTERVAL_SECONDS: "300"
+
+  frontend:
+    image: mca-major-project-1-frontend:predictions-v5
