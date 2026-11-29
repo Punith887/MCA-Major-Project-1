@@ -3,8 +3,11 @@ import os
 os.environ["ENVIRONMENT"] = "test"
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SECRET_KEY"] = "test-only-secret-key-not-for-production"
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["INSIGHT_PROVIDER"] = "deterministic"
 
 import pytest
+import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -33,6 +36,26 @@ TestingSessionLocal = sessionmaker(
     autoflush=False,
     expire_on_commit=False,
 )
+
+
+@pytest.fixture(autouse=True)
+def block_live_gemini(monkeypatch):
+    """Even tests with fake configured keys cannot contact the real Gemini API."""
+    sync_request = httpx.HTTPTransport.handle_request
+    async_request = httpx.AsyncHTTPTransport.handle_async_request
+
+    def guarded_sync(self, request):
+        if request.url.host == "generativelanguage.googleapis.com":
+            pytest.fail("Live Gemini requests are forbidden in tests")
+        return sync_request(self, request)
+
+    async def guarded_async(self, request):
+        if request.url.host == "generativelanguage.googleapis.com":
+            pytest.fail("Live Gemini requests are forbidden in tests")
+        return await async_request(self, request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", guarded_sync)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", guarded_async)
 
 
 @pytest.fixture()

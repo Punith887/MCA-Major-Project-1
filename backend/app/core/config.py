@@ -35,6 +35,16 @@ class Settings(BaseSettings):
         return value
 
     local_explanation_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.:-]*$")
+    # POST insights only; the legacy GET explanation retains its local-only policy.
+    insight_provider: Literal["deterministic", "local", "gemini"] = "deterministic"
+    gemini_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    gemini_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.-]*$")
+    insight_timeout_seconds: float = Field(default=8, ge=1, le=30, allow_inf_nan=False)
+    insight_max_output_tokens: int = Field(default=1024, ge=128, le=2048)
+    insight_max_output_chars: int = Field(default=6000, ge=512, le=12000)
+    insight_max_concurrent: int = Field(default=1, ge=1, le=4)
+    insight_min_interval_seconds: float = Field(default=5, ge=1, le=300, allow_inf_nan=False)
+    insight_rate_limit_cooldown_seconds: int = Field(default=60, ge=1, le=300)
     anomaly_lookback_minutes: int = Field(default=60, ge=15, le=1440)
     anomaly_minimum_samples: int = Field(default=30, ge=10, le=10000)
     anomaly_contamination: float = Field(default=0.05, gt=0, lt=0.5)

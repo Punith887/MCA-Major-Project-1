@@ -2,6 +2,7 @@
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import AnomaliesPage from "./pages/AnomaliesPage";
+import AIInsightsPage from "./pages/AIInsightsPage";
 import Dashboard from "./pages/Dashboard";
 import { FeaturePage } from "./pages/FeaturePages";
 import IncidentsPage from "./pages/IncidentsPage";
@@ -24,7 +25,7 @@ export default function App() {
           <Route path="anomalies" element={<AnomaliesPage />} />
           <Route path="predictions" element={<PredictiveAnalyticsPage />} />
           <Route path="incidents" element={<IncidentsPage />} />
-          <Route path="ai-insights" element={<FeaturePage title="AI Insights" />} />
+          <Route path="ai-insights" element={<AIInsightsPage />} />
           <Route path="knowledge" element={<FeaturePage title="Knowledge Base" />} />
           <Route path="operations" element={<FeaturePage title="Autonomous Operations" />} />
           <Route path="deployments" element={<FeaturePage title="Deployments" />} />

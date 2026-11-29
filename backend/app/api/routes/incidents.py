@@ -13,7 +13,8 @@ from app.models.incident import Incident
 from app.models.project import Project
 from app.models.anomaly import Anomaly
 from app.core.config import get_settings
-from app.services.explanation_service import explain_incident
+from app.services.explanation_service import explain_incident, generate_insights
+from app.schemas.insight import InsightRead
 from app.models.user import User, UserRole
 from app.schemas.incident import IncidentRead
 from app.services.incident_service import (
@@ -22,6 +23,23 @@ from app.services.incident_service import (
 )
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
+
+
+@router.post("/{incident_id}/insights", response_model=InsightRead)
+async def insights(
+    incident_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Same read authorization as explanations, including viewers of owned projects.
+    incident = db.scalar(select(Incident).join(Project).where(
+        Incident.id == incident_id, Project.owner_id == user.id,
+    ))
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    anomalies = list(db.scalars(select(Anomaly).where(Anomaly.incident_id == incident_id)
+                               .order_by(Anomaly.detected_at.desc(), Anomaly.id).limit(5)).all())
+    return await generate_insights(incident, anomalies, get_settings())
 
 
 @router.get("/{incident_id}/explanation")
