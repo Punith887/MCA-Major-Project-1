@@ -98,6 +98,19 @@ function makeResponse(): HostPredictionResponse {
   };
 }
 
+it("uses Linux response labels in forecasts, alerts and recommendations", async () => {
+  const response = makeResponse();
+  response.source = "node-exporter";
+  response.alerts = [makeAlert()];
+  response.recommendations = [makeRecommendation()];
+  vi.mocked(getHostPredictions).mockResolvedValue(response);
+  render(<PredictiveAnalyticsPage />);
+  await screen.findByText("25.00%");
+  expect(screen.getAllByText("Linux Host")).toHaveLength(3);
+  expect(screen.queryByText("Windows Host")).toBeNull();
+  expect(screen.getByText(/Linux Host telemetry/)).toBeTruthy();
+});
+
 it("displays CPU and memory forecasts with model results", async () => {
   vi.mocked(getHostPredictions).mockResolvedValue(makeResponse());
 
@@ -689,6 +702,7 @@ it("renders a high priority CPU recommendation", async () => {
   render(
     <IntelligentRecommendationsPanel
       recommendations={[makeRecommendation()]}
+      hostName="Windows Host"
     />
   );
 

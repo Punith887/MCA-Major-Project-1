@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from "react";
 import AutomaticPredictiveMonitoring from "../components/AutomaticPredictiveMonitoring";
+import { hostLabel } from "../types/host";
 import { useAuth } from "../context/AuthContext";
 import {
   Activity,
@@ -137,8 +138,10 @@ function DataQualityPanel({
 
 export function IntelligentRecommendationsPanel({
   recommendations,
+  hostName = "Host",
 }: {
   recommendations: IntelligentRecommendation[];
+  hostName?: string;
 }) {
   return (
     <section className="panel space-y-4 p-5">
@@ -178,7 +181,7 @@ export function IntelligentRecommendationsPanel({
 
               <p className="text-xs text-slate-400">
                 {item.resource === "host"
-                  ? "Windows Host"
+                  ? hostName
                   : "MiniShop Container"}
               </p>
 
@@ -218,8 +221,10 @@ export function IntelligentRecommendationsPanel({
 
 function PredictiveAlertsPanel({
   alerts,
+  hostName,
 }: {
   alerts: PredictiveAlert[];
+  hostName: string;
 }) {
   return (
     <section className="panel space-y-4 p-5">
@@ -260,7 +265,7 @@ function PredictiveAlertsPanel({
 
           <p className="text-xs text-slate-600">
             {alert.resource === "host"
-              ? "Windows Host"
+              ? hostName
               : "MiniShop Container"}
           </p>
 
@@ -414,6 +419,7 @@ export default function PredictiveAnalyticsPage() {
   const [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState<PredictionErrorResponse | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const hostName = hostLabel(data?.source);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -494,7 +500,7 @@ export default function PredictiveAnalyticsPage() {
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             {resource === "host"
-              ? "Windows host CPU and memory forecasts using real Prometheus observations."
+              ? `${hostName} CPU and memory forecasts using real Prometheus observations.`
               : "MiniShop container CPU and working-set memory forecasts using Prometheus observations."}
           </p>
         </div>
@@ -518,7 +524,7 @@ export default function PredictiveAnalyticsPage() {
             }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
           >
-            <option value="host">Windows Host</option>
+            <option value="host">{hostName}</option>
             <option value="minishop">MiniShop Container</option>
           </select>
         </div>
@@ -570,8 +576,8 @@ export default function PredictiveAnalyticsPage() {
             Generated: {new Date(data.generated_at).toLocaleString()}
             {" | "}Source: {data.source}
             {" | "}History: {data.lookback_minutes} minutes
-            {" | "}{data.source === "windows-exporter"
-              ? "Shared local host telemetry"
+            {" | "}{data.source !== "minishop"
+              ? `${hostName} telemetry`
               : "MiniShop container telemetry"}
           </p>
 
@@ -599,8 +605,8 @@ export default function PredictiveAnalyticsPage() {
             </section>
           )}
 
-          <PredictiveAlertsPanel alerts={data.alerts} />
-          <IntelligentRecommendationsPanel recommendations={data.recommendations} />
+          <PredictiveAlertsPanel alerts={data.alerts} hostName={hostName} />
+          <IntelligentRecommendationsPanel recommendations={data.recommendations} hostName={hostName} />
 
           <div className="grid gap-4 xl:grid-cols-2">
             <MetricCard name="CPU" metric={data.cpu} />

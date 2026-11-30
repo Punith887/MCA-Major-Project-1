@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, get_prometheus_client
 from app.database.connection import get_db
+from app.core.config import Settings, get_settings
 from app.models.infrastructure_resource import InfrastructureResource
 from app.models.project import Project
 from app.models.user import User
@@ -64,6 +65,7 @@ def get_host_metrics(
     step_seconds: int = Query(default=15, ge=15, le=300),
     _user: User = Depends(get_current_user),
     prometheus: PrometheusClient = Depends(get_prometheus_client),
+    settings: Settings = Depends(get_settings),
 ) -> HostMetricsResponse:
     if lookback_minutes * 60 > step_seconds * 2999:
         raise HTTPException(
@@ -73,7 +75,7 @@ def get_host_metrics(
 
     try:
         samples = prometheus.query_host_metrics(
-            "windows-exporter",
+            settings.host_metrics_provider,
             lookback_minutes=lookback_minutes,
             step_seconds=step_seconds,
         )
@@ -94,7 +96,7 @@ def get_host_metrics(
         ) from exc
 
     return HostMetricsResponse(
-        job="windows-exporter",
+        job=settings.host_metrics_provider,
         lookback_minutes=lookback_minutes,
         step_seconds=step_seconds,
         queried_at=datetime.now(timezone.utc),

@@ -247,6 +247,10 @@ class PrometheusClient:
         lookback_minutes: int = 60,
         step_seconds: int = 15,
     ) -> list[HostMetricObservation]:
+        if job not in {"windows-exporter", "node-exporter"}:
+            raise ValueError("Unsupported host metrics provider")
+        platform = "Windows" if job == "windows-exporter" else "Linux"
+        exporter = "Windows Exporter" if job == "windows-exporter" else "Node Exporter"
         targets = self._get_json("/api/v1/targets", {"state": "active"})
         active_targets = targets.get("data", {}).get("activeTargets", [])
         job_targets = [
@@ -258,7 +262,7 @@ class PrometheusClient:
             target.get("health") == "up" for target in job_targets
         ):
             raise PrometheusTargetUnavailableError(
-                f"Windows Exporter Prometheus job '{job}' is not UP."
+                f"{exporter} Prometheus job '{job}' is not UP."
             )
 
         now = time.time()
@@ -276,6 +280,19 @@ class PrometheusClient:
                 f'{{job="{job_matcher}"}})'
             ),
         }
+        if job == "node-exporter":
+            expressions = {
+                "cpu_percent": (
+                    "100 * (1 - avg by (instance) "
+                    "(rate(node_cpu_seconds_total"
+                    f'{{job="{job_matcher}",mode="idle"}}[5m])))'
+                ),
+                "memory_percent": (
+                    "100 * (1 - node_memory_MemAvailable_bytes"
+                    f'{{job="{job_matcher}"}} / node_memory_MemTotal_bytes'
+                    f'{{job="{job_matcher}"}})'
+                ),
+            }
         metric_values = {
             metric: self._range_query(
                 expression,
@@ -304,11 +321,11 @@ class PrometheusClient:
             ]
             if missing:
                 raise PrometheusMetricsMissingError(
-                    "Prometheus returned no usable Windows "
+                    f"Prometheus returned no usable {platform} "
                     f"{' and '.join(missing)} samples for job '{job}'."
                 )
             raise PrometheusMetricsMissingError(
-                "Prometheus returned no timestamp with complete Windows CPU and "
+                f"Prometheus returned no timestamp with complete {platform} CPU and "
                 f"memory samples for job '{job}'."
             )
 

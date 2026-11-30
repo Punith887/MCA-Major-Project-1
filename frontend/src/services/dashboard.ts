@@ -11,7 +11,7 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
   return response.data;
 }
 
-export async function getWindowsHostMetrics(
+export async function getHostMetrics(
   signal?: AbortSignal,
 ): Promise<HostMetricsResponse> {
   const response = await api.get<HostMetricsResponse>("/monitoring/host-metrics", {

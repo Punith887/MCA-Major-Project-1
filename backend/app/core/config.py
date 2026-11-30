@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("")
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     prometheus_url: str = "http://localhost:9090"
+    host_metrics_provider: Literal["windows-exporter", "node-exporter"] = "windows-exporter"
     auto_detector_enabled: bool = False
     predictive_monitor_enabled: bool = False
     predictive_monitor_interval_seconds: int = Field(

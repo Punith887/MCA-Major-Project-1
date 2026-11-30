@@ -11,11 +11,13 @@ from ai_engine.recommendation_engine import generate_recommendations
 from app.services.prometheus_service import PrometheusClient
 
 
-def predict_host_metrics(prometheus: PrometheusClient) -> dict:
+def predict_host_metrics(
+    prometheus: PrometheusClient, *, provider: str = "windows-exporter",
+) -> dict:
     """Generate CPU and memory forecasts from historical metrics."""
 
     observations = prometheus.query_host_metrics(
-        "windows-exporter",
+        provider,
         lookback_minutes=60,
         step_seconds=60,
     )
@@ -41,7 +43,7 @@ def predict_host_metrics(prometheus: PrometheusClient) -> dict:
     )
 
     return {
-        "source": "windows-exporter",
+        "source": provider,
         "generated_at": now.isoformat(),
         "lookback_minutes": 60,
         "step_seconds": 60,

@@ -91,7 +91,7 @@ class IntelligentRecommendation(BaseModel):
 
 
 class HostPredictionResponse(BaseModel):
-    source: Literal["windows-exporter"]
+    source: Literal["windows-exporter", "node-exporter"]
     generated_at: datetime
     lookback_minutes: Literal[60]
     step_seconds: Literal[60]

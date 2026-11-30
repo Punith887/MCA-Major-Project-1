@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,7 @@ class HostMetricSample(BaseModel):
 
 
 class HostMetricsResponse(BaseModel):
-    job: str
+    job: Literal["windows-exporter", "node-exporter"]
     lookback_minutes: int
     step_seconds: int
     queried_at: datetime

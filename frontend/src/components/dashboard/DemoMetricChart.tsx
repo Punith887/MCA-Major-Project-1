@@ -8,16 +8,19 @@ import {
   YAxis,
 } from "recharts";
 import type { HostMetricSample } from "../../types/api";
+import { exporterLabel, hostLabel, type HostMetricsProvider } from "../../types/host";
 
 type MetricChartStatus = "loading" | "error" | "ready";
 
 export function HostMetricChart({
+  provider,
   metric,
   samples,
   status,
   error,
   lastUpdated,
 }: {
+  provider?: HostMetricsProvider;
   metric: "cpu" | "memory";
   samples: HostMetricSample[];
   status: MetricChartStatus;
@@ -36,17 +39,17 @@ export function HostMetricChart({
     <section className="panel p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-ink">Windows host {label.toLowerCase()} trend</h3>
-          <p className="mt-1 text-xs text-slate-400">Live Windows Exporter telemetry</p>
+          <h3 className="text-sm font-semibold text-ink">{hostLabel(provider)} {label.toLowerCase()} trend</h3>
+          <p className="mt-1 text-xs text-slate-400">Live {exporterLabel(provider)} telemetry</p>
         </div>
         <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-semibold tracking-wide text-blue-700">
-          WINDOWS HOST
+          {hostLabel(provider).toUpperCase()}
         </span>
       </div>
       <div className="h-[210px] w-full">
         {status === "loading" ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
-            Loading Windows host metrics...
+            Loading host metrics...
           </div>
         ) : status === "error" ? (
           <div
@@ -57,7 +60,7 @@ export function HostMetricChart({
           </div>
         ) : chartData.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
-            No Windows host {label.toLowerCase()} samples are available.
+            No {hostLabel(provider)} {label.toLowerCase()} samples are available.
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">

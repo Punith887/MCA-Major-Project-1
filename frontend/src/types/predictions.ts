@@ -105,7 +105,7 @@ export interface PredictiveAlert {
 
 
 export interface HostPredictionResponse {
-  source: "windows-exporter";
+  source: import("./host").HostMetricsProvider;
   generated_at: string;
   lookback_minutes: 60;
   step_seconds: 60;

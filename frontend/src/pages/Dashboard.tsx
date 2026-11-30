@@ -17,7 +17,7 @@ import {
   getDashboardOverview,
   getRecentDeployments,
   getRecentIncidents,
-  getWindowsHostMetrics,
+  getHostMetrics,
 } from "../services/dashboard";
 import type {
   DashboardOverview,
@@ -54,7 +54,7 @@ export default function Dashboard() {
 
     const loadHostMetrics = async () => {
       try {
-        const result = await getWindowsHostMetrics(controller.signal);
+        const result = await getHostMetrics(controller.signal);
         if (disposed) return;
         setHostMetrics(result);
         setHostMetricsError(null);
@@ -62,7 +62,7 @@ export default function Dashboard() {
         if (disposed || controller.signal.aborted) return;
         setHostMetrics(null);
         setHostMetricsError(
-          getApiErrorMessage(requestError, "Windows host metrics could not be loaded."),
+          getApiErrorMessage(requestError, "Host metrics could not be loaded."),
         );
       } finally {
         if (!disposed) {
@@ -114,6 +114,7 @@ export default function Dashboard() {
           <section className="grid gap-4 xl:grid-cols-2">
             <HostMetricChart
               metric="cpu"
+              provider={hostMetrics?.job}
               samples={hostMetrics?.samples ?? []}
               status={hostMetricStatus}
               error={hostMetricsError}
@@ -121,6 +122,7 @@ export default function Dashboard() {
             />
             <HostMetricChart
               metric="memory"
+              provider={hostMetrics?.job}
               samples={hostMetrics?.samples ?? []}
               status={hostMetricStatus}
               error={hostMetricsError}
@@ -174,7 +176,7 @@ export default function Dashboard() {
           </section>
           <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
             <span className="rounded bg-slate-100 p-1 text-slate-500"><ArrowUpRight size={13} /></span>
-            Summary cards reflect database records. Trend charts show live Windows host CPU and physical memory usage.
+            Summary cards reflect database records. Trend charts show live host CPU and physical memory usage.
           </div>
         </>
       ) : null}

@@ -40,7 +40,7 @@ export interface HostMetricSample {
 }
 
 export interface HostMetricsResponse {
-  job: "windows-exporter";
+  job: import("./host").HostMetricsProvider;
   lookback_minutes: number;
   step_seconds: number;
   queried_at: string;

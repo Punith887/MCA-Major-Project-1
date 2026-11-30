@@ -9,6 +9,7 @@ from app.api.dependencies import (
     get_prometheus_client,
 )
 from app.models.user import User
+from app.core.config import Settings, get_settings
 from app.schemas.predictions import HostPredictionResponse
 from app.services.prediction_service import predict_host_metrics
 from app.services.prometheus_service import (
@@ -26,9 +27,10 @@ router = APIRouter(
 def get_host_predictions(
     _user: User = Depends(get_current_user),
     prometheus: PrometheusClient = Depends(get_prometheus_client),
+    settings: Settings = Depends(get_settings),
 ) -> HostPredictionResponse:
     try:
-        result = predict_host_metrics(prometheus)
+        result = predict_host_metrics(prometheus, provider=settings.host_metrics_provider)
 
     except InsufficientDataError as exc:
         return JSONResponse(
