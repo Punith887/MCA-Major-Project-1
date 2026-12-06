@@ -17,6 +17,10 @@ const incident: IncidentRecord = {
   resolved_at: null, acknowledged_at: null, acknowledged_by_id: null, resolved_by_id: null,
 };
 const analysis: IncidentInsight = {
+  knowledge: { articles: [{ article_id: "article-1", title: "CPU saturation", score: 0.75,
+    symptoms: "High CPU", causes: "Unknown", recommended_actions: "Review workload.", verified_outcome: "Recovered",
+    outcome_incident_id: "incident-2", verification: "operator_attested" }], similar_incidents: [],
+    method: "lexical_overlap_recent_200", untrusted: true, notice: "Verify operator-authored references." },
   summary: "CPU measurement is elevated.", evidence_refs: ["E1"],
   observations: [{ text: "CPU is 2 cores.", evidence_refs: ["E1"] }],
   uncertainties: ["Workload context is missing."], suggested_checks: ["Review workload context."],
@@ -199,6 +203,8 @@ it("rejects incompatible responses without crashing", async () => {
   expect(isIncidentInsight({ ...analysis, advisory_only: false })).toBe(false);
   expect(isIncidentInsight({ ...analysis, evidence_refs: ["E5"] })).toBe(false);
   expect(isIncidentInsight({ ...analysis, fallback_reason: "unknown" })).toBe(false);
+  expect(isIncidentInsight({ ...analysis, knowledge: { ...analysis.knowledge!, untrusted: false } })).toBe(false);
+  expect(isIncidentInsight({ ...analysis, knowledge: { ...analysis.knowledge!, articles: [{ ...analysis.knowledge!.articles[0], score: 2 }] } })).toBe(false);
 });
 
 it("bounds retry headers and accepts HTTP dates", () => {

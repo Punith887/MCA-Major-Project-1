@@ -15,9 +15,9 @@ export async function getContainerMetrics(): Promise<ContainerSample[]> {
   return response.data.samples;
 }
 
-export async function registerContainerResource(projectId: string, service: string): Promise<MonitoringResource> {
+export async function registerContainerResource(projectId: string, service: string, expectedContainerId?: string): Promise<MonitoringResource> {
   const response = await api.post<MonitoringResource>("/monitoring/container-resources", {
-    project_id: projectId, service,
+    project_id: projectId, service, expected_container_id: expectedContainerId,
   });
   return response.data;
 }

@@ -24,6 +24,25 @@ function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= 5 && value.every((item) => typeof item === "string");
 }
 
+function relatedKnowledge(value: unknown): value is NonNullable<IncidentInsight["knowledge"]> {
+  if (!record(value) || value.untrusted !== true || value.method !== "lexical_overlap_recent_200"
+    || typeof value.notice !== "string" || !Array.isArray(value.articles) || value.articles.length > 5
+    || !Array.isArray(value.similar_incidents) || value.similar_incidents.length > 5) return false;
+  const articlesValid = value.articles.every((article) => record(article)
+    && typeof article.article_id === "string" && typeof article.title === "string"
+    && typeof article.score === "number" && Number.isFinite(article.score) && article.score >= 0 && article.score <= 1
+    && typeof article.symptoms === "string" && typeof article.causes === "string"
+    && typeof article.recommended_actions === "string" && typeof article.verified_outcome === "string"
+    && (article.outcome_incident_id === null || typeof article.outcome_incident_id === "string")
+    && (article.verification === "operator_attested" || article.verification === "not_recorded"));
+  const incidentsValid = value.similar_incidents.every((incident) => record(incident)
+    && typeof incident.incident_id === "string" && typeof incident.title === "string"
+    && typeof incident.status === "string" && typeof incident.detected_at === "string"
+    && (incident.resolved_at === null || typeof incident.resolved_at === "string")
+    && typeof incident.score === "number" && Number.isFinite(incident.score) && incident.score >= 0 && incident.score <= 1);
+  return articlesValid && incidentsValid;
+}
+
 // Protect the page from an incompatible or malformed response without another dependency.
 export function isIncidentInsight(value: unknown): value is IncidentInsight {
   if (!record(value)) return false;
@@ -34,6 +53,7 @@ export function isIncidentInsight(value: unknown): value is IncidentInsight {
     || !(value.model === null || typeof value.model === "string") || value.advisory_only !== true
     || !(value.fallback_reason === null || (typeof value.fallback_reason === "string"
       && Object.hasOwn(fallbackMessages, value.fallback_reason)))
+    || !(value.knowledge === null || value.knowledge === undefined || relatedKnowledge(value.knowledge))
     || !(value.retry_after_seconds === null || (typeof value.retry_after_seconds === "number"
       && Number.isFinite(value.retry_after_seconds) && value.retry_after_seconds >= 0))
     || !Array.isArray(value.evidence) || value.evidence.length > 5
@@ -50,6 +70,8 @@ export function isIncidentInsight(value: unknown): value is IncidentInsight {
     && item.evidence_refs.every((ref) => refs.has(ref)),
   );
 }
+
+export { relatedKnowledge };
 
 export async function generateIncidentInsight(incidentId: string, signal: AbortSignal): Promise<IncidentInsight> {
   const response = await api.post<unknown>(`/incidents/${encodeURIComponent(incidentId)}/insights`, undefined, {

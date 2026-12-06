@@ -51,6 +51,19 @@ export default function AIInsightResult({ result }: { result: IncidentInsight })
       <TextList title="Uncertainties" items={result.uncertainties} empty="No uncertainties were returned." />
       <TextList title="Suggested checks — advisory only" items={result.suggested_checks} empty="No suggested checks were returned." />
     </div>
+    {result.knowledge && <section className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+      <h4 className="text-sm font-semibold text-ink">Knowledge references</h4>
+      <p className="mt-1 text-xs text-amber-900">{result.knowledge.notice}</p>
+      {result.knowledge.articles.length ? <ul className="mt-3 space-y-3">
+        {result.knowledge.articles.map((article) => <li key={article.article_id} className="rounded-lg border border-amber-200 bg-white p-3">
+          <div className="flex flex-wrap justify-between gap-2"><strong className="break-words text-sm">{article.title}</strong><span className="text-xs text-slate-500">Similarity {article.score.toFixed(2)}</span></div>
+          <p className="mt-2 text-xs text-slate-600">{article.recommended_actions}</p>
+          <p className="mt-2 text-xs font-semibold text-amber-900">{article.verification === "operator_attested" ? "Operator-attested outcome" : "No verified outcome recorded"}</p>
+          <a href={`/knowledge?article=${encodeURIComponent(article.article_id)}`} className="mt-2 inline-block text-xs font-semibold text-brand underline underline-offset-2">Open knowledge article</a>
+        </li>)}
+      </ul> : <p className="mt-3 text-sm text-slate-500">No matching knowledge articles were found.</p>}
+      {result.knowledge.similar_incidents.length > 0 && <p className="mt-3 text-xs text-slate-600">{result.knowledge.similar_incidents.length} similar historical incident{result.knowledge.similar_incidents.length === 1 ? "" : "s"} also found.</p>}
+    </section>}
     <section>
       <h4 className="text-sm font-semibold text-ink">Evidence used</h4>
       <p className="mt-1 text-xs text-slate-500">Snapshot of linked measurements at generation time.</p>

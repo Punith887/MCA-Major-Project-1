@@ -1,0 +1,18 @@
+# Layer only onto compose.gcp.yml. Optional credentials never enter the frontend.
+services:
+  backend:
+    environment:
+      INSIGHT_PROVIDER: ${GCP_INSIGHT_PROVIDER:-gemini}
+      GEMINI_API_KEY: ""
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GEMINI_MODEL: ${GCP_GEMINI_MODEL:-}
+      INSIGHT_MAX_CONCURRENT: "1"
+      INSIGHT_MIN_INTERVAL_SECONDS: "10"
+      INSIGHT_TIMEOUT_SECONDS: "8"
+      INSIGHT_MAX_OUTPUT_TOKENS: "1024"
+      INSIGHT_MAX_OUTPUT_CHARS: "6000"
+      INSIGHT_RATE_LIMIT_COOLDOWN_SECONDS: "60"
+    secrets: [gemini_api_key]
+secrets:
+  gemini_api_key:
+    file: ${GCP_GEMINI_KEY_FILE:?Set an external VM secret file path, never the API key}

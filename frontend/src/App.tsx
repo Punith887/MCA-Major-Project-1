@@ -11,6 +11,8 @@ import MonitoringPage from "./pages/MonitoringPage";
 import PredictiveAnalyticsPage from "./pages/PredictiveAnalyticsPage";
 import LogsPage from "./pages/LogsPage";
 import Register from "./pages/Register";
+import KnowledgeBasePage from "./pages/KnowledgeBasePage";
+import AutonomousOperationsPage from "./pages/AutonomousOperationsPage";
 
 export default function App() {
   return (
@@ -26,8 +28,8 @@ export default function App() {
           <Route path="predictions" element={<PredictiveAnalyticsPage />} />
           <Route path="incidents" element={<IncidentsPage />} />
           <Route path="ai-insights" element={<AIInsightsPage />} />
-          <Route path="knowledge" element={<FeaturePage title="Knowledge Base" />} />
-          <Route path="operations" element={<FeaturePage title="Autonomous Operations" />} />
+          <Route path="knowledge" element={<KnowledgeBasePage />} />
+          <Route path="operations" element={<AutonomousOperationsPage />} />
           <Route path="deployments" element={<FeaturePage title="Deployments" />} />
           <Route path="audit" element={<FeaturePage title="Audit Logs" />} />
           <Route path="settings" element={<FeaturePage title="Settings" />} />

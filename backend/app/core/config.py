@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://localhost:9090"
     host_metrics_provider: Literal["windows-exporter", "node-exporter"] = "windows-exporter"
     auto_detector_enabled: bool = False
+    # These enable read-only broker requests only; no state-changing adapter is installed.
+    remediation_readonly_enabled: bool = False
+    remediation_emergency_disabled: bool = False
+    remediation_resource_id: UUID | None = None
+    remediation_runtime_id: str = Field(default="", pattern=r"^(?:[a-f0-9]{64})?$")
+    remediation_broker_url: Literal["http://127.0.0.1:8099", "http://remediation-broker:8099"] = "http://127.0.0.1:8099"
+    remediation_broker_token: SecretStr = Field(default=SecretStr(""), repr=False)
+    remediation_timeout_seconds: int = Field(default=10, ge=1, le=30)
+    remediation_cooldown_seconds: int = Field(default=300, ge=30, le=3600)
     predictive_monitor_enabled: bool = False
     predictive_monitor_interval_seconds: int = Field(
         default=300, ge=300, le=3600
@@ -27,6 +36,8 @@ class Settings(BaseSettings):
     log_reader_mode: Literal["file", "loki"] = "loki"
     # Operator-provisioned source -> resource binding. Never inferred from a name.
     log_source_resources: dict[str, UUID] = Field(default_factory=dict)
+    log_source_streams: dict[str, str] = Field(default_factory=dict)
+    log_require_stream_id: bool = False
 
     @field_validator("log_source_resources")
     @classmethod
@@ -39,6 +50,7 @@ class Settings(BaseSettings):
     # POST insights only; the legacy GET explanation retains its local-only policy.
     insight_provider: Literal["deterministic", "local", "gemini"] = "deterministic"
     gemini_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    gemini_api_key_file: str = ""
     gemini_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.-]*$")
     insight_timeout_seconds: float = Field(default=8, ge=1, le=30, allow_inf_nan=False)
     insight_max_output_tokens: int = Field(default=1024, ge=128, le=2048)
@@ -86,6 +98,23 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_secret(self) -> "Settings":
+        if self.gemini_api_key_file:
+            # Operator-owned secret mount only; never a request-supplied path.
+            # Missing/invalid optional credentials preserve deterministic fallback.
+            try:
+                with open(self.gemini_api_key_file, "rb") as source:
+                    raw = source.read(513)
+                key = raw.strip().decode("ascii")
+                if not 1 <= len(key) <= 512 or len(raw) > 512 or any(c.isspace() for c in key):
+                    raise ValueError("Invalid key file")
+                self.gemini_api_key = SecretStr(key)
+            except (OSError, ValueError, UnicodeError):
+                self.gemini_api_key = SecretStr("")
+        import re
+        if not set(self.log_source_streams).issubset({"backend", "minishop"}) or any(
+            not re.fullmatch(r"[a-f0-9]{32}", value) for value in self.log_source_streams.values()
+        ):
+            raise ValueError("Log stream IDs must be operator-generated 32-hex identifiers.")
         for metric in ("cpu_cores", "memory_bytes", "error_rate"):
             thresholds = (
                 getattr(self, f"anomaly_severity_medium_{metric}"),

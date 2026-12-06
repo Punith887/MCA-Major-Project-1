@@ -156,7 +156,7 @@ def _validate_content(raw, evidence, settings):
     return content
 
 
-async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=None):
+async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=None, knowledge=None):
     """Called only by manual POST. Fail closed without exposing provider exceptions."""
     base = explain_incident(incident, anomalies)
     evidence = [
@@ -168,7 +168,7 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
         observations=[], uncertainties=["These observations alone do not establish root cause."],
         suggested_checks=["Review measurement freshness and workload context."],
         evidence=evidence, provider="deterministic", requested_provider=settings.insight_provider,
-        model=None, fallback_reason=None,
+        model=None, fallback_reason=None, knowledge=knowledge,
     )
     if settings.insight_provider == "deterministic":
         return fallback
@@ -196,12 +196,19 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
                 model = settings.local_explanation_model
             else:
                 generate = gemini if gemini is not None else generate_gemini
-                raw = await generate(evidence, settings)
+                # Bounded operator prose is data only. Never send runbook steps,
+                # incident descriptions, outcomes, IDs or detected secret/address patterns.
+                context = []
+                for article in (knowledge or {}).get("articles", [])[:5]:
+                    fields = {key: article[key][:400] for key in ("title", "symptoms", "causes")}
+                    if not _SENSITIVE_OUTPUT.search(json.dumps(fields)):
+                        context.append(fields)
+                raw = await generate(evidence, settings, knowledge=context) if context else await generate(evidence, settings)
                 model = settings.gemini_model
             content = _validate_content(raw, evidence, settings)
             return InsightRead(
                 **content.model_dump(), evidence=evidence, provider=settings.insight_provider,
-                requested_provider=settings.insight_provider, model=model, fallback_reason=None,
+                requested_provider=settings.insight_provider, model=model, fallback_reason=None, knowledge=knowledge,
             )
     except (TimeoutError, httpx.TimeoutException):
         reason = "timeout"

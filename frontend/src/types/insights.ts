@@ -4,6 +4,7 @@ export type InsightFallbackReason =
   | "timeout" | "invalid_response" | "provider_unavailable";
 
 export interface IncidentInsight {
+  knowledge?: import("./knowledge").RelatedKnowledge | null;
   summary: string;
   evidence_refs: string[];
   observations: { text: string; evidence_refs: string[] }[];

@@ -7,6 +7,8 @@ from app.models.predictive_alert import PredictiveAlert
 from app.models.predictive_risk_state import PredictiveRiskState
 from app.models.project import Project
 from app.models.user import User
+from app.models.knowledge import KnowledgeArticle, KnowledgeIncident, TroubleshootingRunbook
+from app.models.remediation import RemediationProposal, RemediationExecution, RemediationControl, RemediationResourceGuard
 
 __all__ = [
     "Anomaly",
@@ -18,6 +20,9 @@ __all__ = [
     "PredictiveRiskState",
     "Project",
     "User",
+    "KnowledgeArticle",
+    "KnowledgeIncident",
+    "TroubleshootingRunbook",
 ]
 
 

@@ -28,6 +28,7 @@ QUERY_SLOTS = BoundedSemaphore(2)
 class LogEvent(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
     event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    stream_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     service: Literal["backend", "minishop"]
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "UNKNOWN"] | None = None
     message: str = Field(max_length=1024)
@@ -52,7 +53,7 @@ class LogEvent(BaseModel):
 def authorize_source(db, user, project_id, source):
     # Shared process logs have no trustworthy tenant attribution. Source ownership
     # alone is insufficient; only platform admins may inspect file-mode logs.
-    if get_settings().log_reader_mode == "file" and user.role != UserRole.ADMIN:
+    if user.role != UserRole.ADMIN:
         raise HTTPException(403, "Shared application logs require administrator access.")
     resource_id = get_settings().log_source_resources.get(source)
     resource = db.scalar(select(InfrastructureResource).join(Project).where(
@@ -60,6 +61,20 @@ def authorize_source(db, user, project_id, source):
     )) if resource_id else None
     if resource is None:
         raise HTTPException(404, "Log source not found.")
+    settings = get_settings()
+    if settings.log_require_stream_id:
+        if source not in settings.log_source_streams or resource.resource_type != "docker_container":
+            raise HTTPException(503, "Log source identity is not configured.")
+        from app.services.prometheus_service import PrometheusClient, PrometheusError
+        client = PrometheusClient(settings.prometheus_url, timeout_seconds=5)
+        try:
+            current = next((r for r in client.query_container_metrics() if r["service"] == source), None)
+            if not current or resource.resource_name != source + ":" + current["container_id"]:
+                raise HTTPException(409, "Log resource runtime changed; operator rebinding required.")
+        except PrometheusError:
+            raise HTTPException(503, "Current log source identity unavailable.") from None
+        finally:
+            client.close()
     return resource
 
 
@@ -76,8 +91,9 @@ class LogBackendUnavailable(Exception):
 
 
 class LokiReader:
-    def __init__(self, base_url, transport=None):
+    def __init__(self, base_url, transport=None, streams=None):
         self.base_url, self.transport = base_url, transport
+        self.streams = streams or {}
 
     def search(self, source, start, end, level=None, request_id=None, search=None):
         if not QUERY_SLOTS.acquire(blocking=False):
@@ -89,6 +105,9 @@ class LokiReader:
 
     def _search(self, source, start, end, level=None, request_id=None, search=None):
         query = '{source=' + json.dumps(source) + '} | json'
+        expected_stream = self.streams.get(source)
+        if expected_stream:
+            query += ' | stream_id=' + json.dumps(expected_stream)
         if level == "UNKNOWN":
             query += ' | level=~"UNKNOWN|"'
         elif level:
@@ -123,6 +142,8 @@ class LokiReader:
                         raise ValueError("Result bound exceeded")
                     try:
                         entry = LogEvent.model_validate_json(line).model_dump(exclude_none=True)
+                        if expected_stream and entry.get("stream_id") != expected_stream:
+                            raise ValueError("Stream identity mismatch")
                         timestamp = datetime.fromtimestamp(int(stamp) / 1e9, timezone.utc)
                         if not start <= timestamp <= end or entry.get("service") != source:
                             raise ValueError("Invalid entry identity/time")
@@ -264,4 +285,6 @@ def get_log_reader():
         raise HTTPException(503, "Log search is disabled.")
     if settings.log_reader_mode == "file":
         return FileLogReader()
-    return LokiReader(settings.loki_url)
+    if settings.log_require_stream_id and not settings.log_source_streams:
+        raise HTTPException(503, "Log stream bindings missing.")
+    return LokiReader(settings.loki_url, streams=settings.log_source_streams)

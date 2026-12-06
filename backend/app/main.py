@@ -92,12 +92,16 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["X-Request-ID"],
 )
 
 api_router = APIRouter(prefix="/api")
+from app.api.routes.knowledge import router as knowledge_router
+api_router.include_router(knowledge_router)
+from app.api.routes.remediation import router as remediation_router
+api_router.include_router(remediation_router)
 api_router.include_router(health.router)
 from app.api.routes.logs import router as logs_router
 api_router.include_router(logs_router)

@@ -1,0 +1,8 @@
+# Cloud-only Stage G6 override. Resource controls remain independently opt-in.
+services:
+  backend:
+    environment:
+      AUTO_DETECTOR_ENABLED: "true"
+      PREDICTIVE_MONITOR_ENABLED: "true"
+      PREDICTIVE_MONITOR_INTERVAL_SECONDS: "300"
+      PREDICTIVE_MONITOR_RESOURCE_ID: ca07d451-c27e-4a32-8bb4-7d4cbac9cc59

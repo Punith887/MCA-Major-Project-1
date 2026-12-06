@@ -214,6 +214,10 @@ class Metrics:
     def __init__(self, *, clock=time.monotonic):
         self.lock = Lock()
         self.requests = defaultdict(int)
+        # These counters exist even when private demo controls are disabled.
+        # Zero means this process observed no probes, not missing telemetry.
+        for status in (200, 500):
+            self.requests[("demo_probe", "POST", status)] = 0
         self.durations = defaultdict(lambda: [0, 0.0])
         self.bucket_counts = defaultdict(int)
         self.operations = defaultdict(int)

@@ -1,0 +1,12 @@
+# Zero baselines do not require enabling demo controls. No demo port is published.
+services:
+  minishop:
+    environment:
+      ENVIRONMENT: production
+      MINISHOP_DEMO_ENABLED: "false"
+      MINISHOP_CHECKOUT_DEMO_ENABLED: "false"
+      MINISHOP_DEMO_SECRET_FILE: /run/secrets/minishop_demo
+    secrets: [minishop_demo]
+secrets:
+  minishop_demo:
+    file: ${GCP_MINISHOP_SECRET_FILE:?Set an external VM secret file path}

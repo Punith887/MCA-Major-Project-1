@@ -9,6 +9,7 @@ import json
 import logging
 from logging.handlers import RotatingFileHandler
 import math
+import os
 import re
 import time
 from uuid import uuid4
@@ -18,7 +19,7 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 SENSITIVE = re.compile(r"password|passwd|secret|token|authorization|cookie|credential|payment|card|email", re.I)
 FIELDS = {"event_id", "request_id", "trace_id", "method", "path", "status_code",
           "duration_ms", "error_category", "exception_type", "action", "scenario", "fault_id",
-          "category", "incident_id", "sample_count", "anomalies_created", "incidents_created"}
+          "category", "incident_id", "sample_count", "anomalies_created", "incidents_created", "stream_id"}
 
 
 def redact(value, depth=0):
@@ -38,6 +39,7 @@ def redact(value, depth=0):
                        r"\1=[REDACTED]", value)
         value = re.sub(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/@]+:[^\s/@]+@", "[REDACTED]@", value)
         value = re.sub(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[REDACTED]", value)
+        value = re.sub(r"\bAIza[A-Za-z0-9_-]{20,}", "[REDACTED]", value)
         value = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[REDACTED]", value)
         return value[:1024]
     if isinstance(value, float) and not math.isfinite(value):
@@ -72,6 +74,11 @@ class JsonFormatter(logging.Formatter):
                 "level": record.levelname, "message": ("ASGI server event" if record.name.startswith("uvicorn") else redact(record.getMessage())),
                 "event_id": uuid4().hex, "request_id": request_id_context.get()}
         data.update({k: redact(v) for k, v in fields.items() if k in FIELDS})
+        # Cannot be overridden by event fields or caller headers.
+        stream_id = os.getenv("LOG_STREAM_ID", "")
+        data.pop("stream_id", None)
+        if re.fullmatch(r"[a-f0-9]{32}", stream_id):
+            data["stream_id"] = stream_id
         if record.exc_info and record.exc_info[1]:
             data.update(exception_type=type(record.exc_info[1]).__name__,
                         error_category=classify_exception(record.exc_info[1]))

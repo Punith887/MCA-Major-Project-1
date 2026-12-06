@@ -146,6 +146,8 @@ def register_container_resource(
     sample = next((item for item in samples if item["service"] == payload.service), None)
     if sample is None:
         raise HTTPException(status_code=503, detail="Fresh metrics for this container are unavailable.")
+    if payload.expected_container_id and payload.expected_container_id != sample["container_id"]:
+        raise HTTPException(409, "Container changed since selection; refresh before registering.")
     name = f'{payload.service}:{sample["container_id"]}'
     existing = db.scalar(select(InfrastructureResource).where(
         InfrastructureResource.project_id == project.id,
@@ -156,7 +158,7 @@ def register_container_resource(
         raise HTTPException(status_code=409, detail="This container runtime is already registered.")
     resource = InfrastructureResource(
         project_id=project.id, resource_name=name, resource_type="docker_container",
-        prometheus_job="docker-containers", environment="local",
+        prometheus_job="docker-containers", environment=project.environment,
     )
     db.add(resource)
     db.commit()
@@ -216,7 +218,7 @@ def register_prometheus_resource(
         resource_name=payload.prometheus_job,
         resource_type="prometheus_job",
         prometheus_job=payload.prometheus_job,
-        environment="local",
+        environment=project.environment,
     )
     db.add(resource)
     db.commit()

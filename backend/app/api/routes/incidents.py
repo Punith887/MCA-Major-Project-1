@@ -15,6 +15,7 @@ from app.models.anomaly import Anomaly
 from app.core.config import get_settings
 from app.services.explanation_service import explain_incident, generate_insights
 from app.schemas.insight import InsightRead
+from app.services.knowledge_service import retrieve
 from app.models.user import User, UserRole
 from app.schemas.incident import IncidentRead
 from app.services.incident_service import (
@@ -39,7 +40,7 @@ async def insights(
         raise HTTPException(status_code=404, detail="Incident not found.")
     anomalies = list(db.scalars(select(Anomaly).where(Anomaly.incident_id == incident_id)
                                .order_by(Anomaly.detected_at.desc(), Anomaly.id).limit(5)).all())
-    return await generate_insights(incident, anomalies, get_settings())
+    return await generate_insights(incident, anomalies, get_settings(), knowledge=retrieve(db, user, incident_id))
 
 
 @router.get("/{incident_id}/explanation")

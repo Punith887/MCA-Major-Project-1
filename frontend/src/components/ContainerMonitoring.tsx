@@ -52,9 +52,10 @@ export default function ContainerMonitoring({ projectId, onRegistered }: {
   })) : [];
 
   async function register() {
+    if (!selected || saving) return;
     setSaving(true); setNotice("");
     try {
-      await registerContainerResource(projectId, service);
+      await registerContainerResource(projectId, service, selected.container_id);
       await onRegistered();
       setNotice("Container registered. Run detection from Anomalies when at least 30 history samples are available.");
     } catch (failure) {

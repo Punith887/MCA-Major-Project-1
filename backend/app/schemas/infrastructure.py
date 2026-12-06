@@ -27,5 +27,7 @@ class ResourceRead(BaseModel):
 
 
 class ContainerResourceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     project_id: UUID
+    expected_container_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     service: Literal["backend", "frontend", "postgres", "prometheus", "grafana", "minishop"]

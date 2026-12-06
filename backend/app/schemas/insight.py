@@ -30,7 +30,37 @@ class InsightEvidence(StrictModel):
     metrics: dict[str, float]
 
 
+class KnowledgeMatch(StrictModel):
+    article_id: str
+    title: str
+    score: float
+    symptoms: str
+    causes: str
+    recommended_actions: str
+    verified_outcome: str
+    outcome_incident_id: str | None
+    verification: Literal["operator_attested", "not_recorded"]
+
+
+class HistoricalMatch(StrictModel):
+    incident_id: str
+    title: str
+    status: str
+    detected_at: str
+    resolved_at: str | None
+    score: float
+
+
+class RelatedKnowledge(StrictModel):
+    articles: list[KnowledgeMatch] = Field(max_length=5)
+    similar_incidents: list[HistoricalMatch] = Field(max_length=5)
+    method: Literal["lexical_overlap_recent_200"]
+    untrusted: Literal[True]
+    notice: str
+
+
 class InsightRead(InsightContent):
+    knowledge: RelatedKnowledge | None = None
     provider: Literal["deterministic", "local", "gemini"]
     requested_provider: Literal["deterministic", "local", "gemini"]
     model: str | None

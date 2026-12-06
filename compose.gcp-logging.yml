@@ -1,0 +1,69 @@
+# Explicit GCP opt-in. No Docker socket, host logs, public ports or raw access logs.
+services:
+  backend:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      LOG_FILE: /var/log/aiops/events.jsonl
+      LOG_STREAM_ID: ${GCP_BACKEND_LOG_STREAM:?Generate a new 32-hex stream ID for this rollout}
+      LOG_SEARCH_ENABLED: ${GCP_LOG_SEARCH_ENABLED:-false}
+      LOG_READER_MODE: loki
+      LOKI_URL: http://loki:3100
+      LOG_REQUIRE_STREAM_ID: "true"
+      LOG_SOURCE_RESOURCES: ${GCP_LOG_SOURCE_RESOURCES:-{}}
+      LOG_SOURCE_STREAMS: '{"backend":"${GCP_BACKEND_LOG_STREAM}","minishop":"${GCP_MINISHOP_LOG_STREAM}"}'
+    volumes: ["gcp_backend_logs:/var/log/aiops"]
+    networks: [logs]
+  minishop:
+    environment:
+      ENVIRONMENT: production
+      LOG_FILE: /var/log/aiops/events.jsonl
+      LOG_STREAM_ID: ${GCP_MINISHOP_LOG_STREAM:?Generate a new 32-hex stream ID for this rollout}
+    volumes: ["gcp_minishop_logs:/var/log/aiops"]
+  loki:
+    image: ${GCP_LOKI_IMAGE:?Set a reviewed pinned Loki image digest}
+    command: ["-config.file=/etc/loki/config.yml"]
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.35
+    pids_limit: 64
+    volumes: ["./monitoring/logging/loki.gcp.yml:/etc/loki/config.yml:ro", "gcp_loki_storage:/loki"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    networks: [logs]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+  alloy:
+    image: ${GCP_ALLOY_IMAGE:?Set a reviewed pinned Alloy image digest}
+    command: ["run", "--storage.path=/var/lib/alloy", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting", "/etc/alloy/config.alloy"]
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.2
+    pids_limit: 64
+    volumes:
+      - ./monitoring/logging/config.alloy:/etc/alloy/config.alloy:ro
+      - gcp_backend_logs:/logs/backend:ro
+      - gcp_minishop_logs:/logs/minishop:ro
+      - gcp_alloy_positions:/var/lib/alloy
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
+    networks: [logs]
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+networks:
+  logs: {internal: true}
+# Must be provisioned on quota-bound storage, owned by 10001:10001 before rollout.
+volumes:
+  gcp_backend_logs: {external: true}
+  gcp_minishop_logs: {external: true}
+  gcp_loki_storage: {external: true}
+  gcp_alloy_positions: {external: true}
