@@ -254,3 +254,29 @@ def test_streamed_body_limit():
         sent.append(message)
     asyncio.run(shop.BodyLimit(downstream)({"type": "http"}, receive, send))
     assert not called and sent[0]["status"] == 413
+
+
+def test_zero_http_baselines_without_demo_controls(monkeypatch):
+    monkeypatch.setenv("MINISHOP_DEMO_ENABLED", "false")
+    monkeypatch.setenv("MINISHOP_CHECKOUT_DEMO_ENABLED", "false")
+    application = shop.create_app()
+    metrics = application.state.metrics
+    assert shop.configured_demo_app(metrics) is None
+    before = metrics.exposition()
+    for route, statuses in (("demo_probe", (200, 500)), ("checkout", (200, 500, 503, 504))):
+        for status in statuses:
+            assert f'minishop_http_requests_total{{route="{route}",method="POST",status="{status}"}} 0' in before
+    assert 'minishop_http_request_duration_seconds_count{route="checkout",method="POST"} 0' in before
+    assert metrics.exposition() == before
+    assert not metrics.faults.snapshot()
+
+
+def test_zero_baselines_do_not_count_requests_or_leak_between_instances():
+    from types import SimpleNamespace
+    first, second = shop.Metrics(), shop.Metrics()
+    request = SimpleNamespace(method="POST", url=SimpleNamespace(path="/api/checkout"))
+    first.observe(request, 503, 0.25)
+    assert first.requests[("checkout", "POST", 503)] == 1
+    assert second.requests[("checkout", "POST", 503)] == 0
+    assert first.durations[("checkout", "POST")] == [1, 0.25]
+    assert second.durations[("checkout", "POST")] == [0, 0.0]

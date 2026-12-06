@@ -300,3 +300,38 @@ def test_local_deadline_releases_shared_lock(monkeypatch):
                                  insight_timeout_seconds=1))
     assert result.fallback_reason == "timeout"
     assert not service._generation_lock.locked()
+
+
+def test_secret_file_overrides_environment_without_disclosure(tmp_path):
+    secret = tmp_path / "gemini-key"
+    secret.write_bytes(b"file-only-test-key\n")
+    config = settings(gemini_api_key_file=str(secret))
+    assert config.gemini_api_key.get_secret_value() == "file-only-test-key"
+    assert "file-only-test-key" not in repr(config)
+    assert "file-only-test-key" not in config.model_dump_json()
+
+
+@pytest.mark.parametrize("raw", [b"", b" ", b"x" * 513, b"key with spaces", b"\xff"])
+def test_invalid_secret_file_clears_inline_key_and_falls_back(tmp_path, raw):
+    secret = tmp_path / "gemini-key"
+    secret.write_bytes(raw)
+    config = settings(gemini_api_key_file=str(secret))
+    assert config.gemini_api_key.get_secret_value() == ""
+    async def forbidden(*args):
+        pytest.fail("Invalid secret must not contact Gemini")
+    result = run(forbidden, config)
+    assert result.provider == "deterministic"
+    assert result.fallback_reason == "not_configured"
+
+
+def test_missing_secret_file_falls_back_deterministically(tmp_path):
+    config = settings(gemini_api_key_file=str(tmp_path / "missing"))
+    async def forbidden(*args):
+        pytest.fail("Missing secret must not contact Gemini")
+    data = records()
+    first = run(forbidden, config, data=data)
+    second = run(forbidden, config, data=data)
+    assert first.provider == second.provider == "deterministic"
+    assert first.summary == second.summary
+    assert first.evidence == second.evidence
+    assert first.fallback_reason == second.fallback_reason == "not_configured"

@@ -1,7 +1,7 @@
 # Explicit GCP opt-in. No Docker socket, host logs, public ports or raw access logs.
 services:
   backend:
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
     environment:
       LOG_FILE: /var/log/aiops/events.jsonl
       LOG_STREAM_ID: ${GCP_BACKEND_LOG_STREAM:?Generate a new 32-hex stream ID for this rollout}

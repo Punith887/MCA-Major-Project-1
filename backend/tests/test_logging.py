@@ -327,3 +327,86 @@ def test_evidence_rejects_foreign_resource_and_incomplete_data(client, log_setup
             return {"events": rows, "truncated": True, "invalid_entries": 0}
     monkeypatch.setattr("app.api.routes.logs.get_log_reader", lambda: Incomplete())
     assert client.post(f"/api/incidents/{ids[2]}/log-evidence", json=query, headers=headers).status_code == 422
+
+
+def test_loki_json_stream_filter_rejects_old_and_missing_rollout_ids():
+    end = datetime.now(timezone.utc)
+    expected = "a" * 32
+    rows = [entry(end, stream_id=expected), entry(end, stream_id="b" * 32), entry(end)]
+    def respond(request):
+        assert request.url.params["query"] == '{source="minishop"} | json | stream_id="' + expected + '"'
+        return httpx.Response(200, json={"status": "success", "data": {
+            "resultType": "streams", "result": [{"stream": {"source": "minishop"},
+            "values": [[str(int(end.timestamp() * 1e9)), json.dumps(row)] for row in rows]}]}})
+    result = LokiReader("http://test", httpx.MockTransport(respond),
+                        streams={"minishop": expected}).search("minishop", end - timedelta(minutes=1), end)
+    assert [row["event_id"] for row in result["events"]] == [rows[0]["event_id"]]
+    assert result["invalid_entries"] == 2
+
+
+@pytest.mark.parametrize("role", [UserRole.VIEWER, UserRole.DEVOPS_ENGINEER])
+def test_log_search_denies_non_admin_before_reader(client, log_setup, monkeypatch, role):
+    headers, query, _, _ = log_setup
+    with TestingSessionLocal() as db:
+        db.scalar(select(User)).role = role
+        db.commit()
+    monkeypatch.setattr("app.api.routes.logs.get_log_reader",
+                        lambda: pytest.fail("Unauthorized request reached reader"))
+    assert client.get("/api/logs", params=query, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("runtime,expected_status", [("a" * 64, 200), ("b" * 64, 409)])
+def test_gcp_log_binding_matches_current_runtime(client, log_setup, monkeypatch, runtime, expected_status):
+    headers, query, ids, _ = log_setup
+    with TestingSessionLocal() as db:
+        db.get(InfrastructureResource, ids[1]).resource_name = "minishop:" + "a" * 64
+        db.commit()
+    monkeypatch.setattr(get_settings(), "log_require_stream_id", True)
+    monkeypatch.setattr(get_settings(), "log_source_streams", {"minishop": "a" * 32})
+    class Metrics:
+        def __init__(self, *args, **kwargs): pass
+        def query_container_metrics(self):
+            return [{"service": "minishop", "container_id": runtime}]
+        def close(self): pass
+    monkeypatch.setattr("app.services.prometheus_service.PrometheusClient", Metrics)
+    assert client.get("/api/logs", params=query, headers=headers).status_code == expected_status
+
+
+def test_formatter_stream_identity_is_operator_controlled(monkeypatch):
+    monkeypatch.setenv("LOG_STREAM_ID", "a" * 32)
+    record = logging.LogRecord("test", logging.INFO, "", 1, "Safe event", (), None)
+    record.event_fields = {"stream_id": "b" * 32}
+    formatter = JsonFormatter("backend", "test")
+    assert json.loads(formatter.format(record))["stream_id"] == "a" * 32
+    monkeypatch.setenv("LOG_STREAM_ID", "invalid")
+    assert "stream_id" not in json.loads(formatter.format(record))
+
+
+def test_gcp_log_binding_missing_stream_fails_closed(client, log_setup, monkeypatch):
+    headers, query, _, _ = log_setup
+    monkeypatch.setattr(get_settings(), "log_require_stream_id", True)
+    monkeypatch.setattr(get_settings(), "log_source_streams", {})
+    monkeypatch.setattr("app.api.routes.logs.get_log_reader",
+                        lambda: pytest.fail("Unbound request reached reader"))
+    assert client.get("/api/logs", params=query, headers=headers).status_code == 503
+
+
+def test_log_rotation_preserves_json_and_bounds_backups(tmp_path):
+    from minishop.structured_logging import QuietRotatingHandler
+    path = tmp_path / "events.jsonl"
+    handler = QuietRotatingHandler(path, maxBytes=512, backupCount=2, encoding="utf-8")
+    handler.setFormatter(JsonFormatter("backend", "test"))
+    logger = logging.Logger("rotation-test")
+    logger.addHandler(handler)
+    try:
+        for _ in range(20):
+            logger.info("HTTP request completed")
+    finally:
+        handler.close()
+    assert path.exists()
+    assert (tmp_path / "events.jsonl.1").exists()
+    assert (tmp_path / "events.jsonl.2").exists()
+    assert not (tmp_path / "events.jsonl.3").exists()
+    for file in tmp_path.iterdir():
+        for line in file.read_text(encoding="utf-8").splitlines():
+            assert json.loads(line)["service"] == "backend"

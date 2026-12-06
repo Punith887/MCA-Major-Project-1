@@ -71,9 +71,11 @@ export default function ContainerMonitoring({ projectId, onRegistered }: {
     <label className="block">Container service <select aria-label="Container service" value={service} onChange={(event) => setService(event.target.value)}>
       {["backend", "frontend", "postgres", "prometheus", "grafana", "minishop"].map((name) => <option key={name}>{name}</option>)}
     </select></label>
+    {!loading && !error && !selected && <p role="status">No fresh telemetry for this service. Application health is unknown.</p>}
     {selected && <>
+      <p>Fresh running-container telemetry available. Application health is not assessed by CPU/RAM metrics.</p>
       <p>CPU: {selected.cpu_percent === null ? "Warming up" : `${selected.cpu_percent.toFixed(2)}%`} · RAM: {(selected.memory_working_set_bytes / 1048576).toFixed(2)} MiB</p>
-      <p className="break-all text-xs text-slate-500">Runtime: {selected.container_id} · Sampled: {new Date(selected.sampled_at).toLocaleString()}</p>
+      <p className="break-all text-xs text-slate-500">Runtime: <span title={selected.container_id}>{selected.container_id.slice(0, 12)}…</span> · Sampled: {new Date(selected.sampled_at).toLocaleString()}</p>
       <div style={{ height: 240 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="time" />

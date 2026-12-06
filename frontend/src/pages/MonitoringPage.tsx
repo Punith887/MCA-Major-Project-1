@@ -1,3 +1,4 @@
+import { formatResourceName } from "../utils/deployment";
 import { Activity, ExternalLink, Plus, Server } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "../services/api";
@@ -205,10 +206,10 @@ export default function MonitoringPage() {
                   <div key={resource.id} className="flex items-center gap-3 py-3">
                     <span className="rounded-lg bg-blue-50 p-2 text-blue-600"><Server size={15} /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-700">{resource.resource_name}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">Prometheus job · {resource.environment}</p>
+                      <p title={resource.resource_name} className="truncate text-sm font-medium text-slate-700">{formatResourceName(resource.resource_name)}</p>
+                      <p className="mt-0.5 text-xs text-slate-400">{resource.resource_type === "docker_container" ? "Docker container" : "Prometheus job"} · {resource.environment}</p>
                     </div>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs capitalize text-slate-600">{resource.status}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs capitalize text-slate-600">Recorded: {resource.status}</span>
                   </div>
                 ))}
               </div>

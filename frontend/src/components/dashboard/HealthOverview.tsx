@@ -25,8 +25,8 @@ export function HealthOverview({
     <section className="panel p-5">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-ink">Infrastructure health</h3>
-          <p className="mt-1 text-xs text-slate-400">Database-backed resource status</p>
+          <h3 className="text-sm font-semibold text-ink">Recorded resource health</h3>
+          <p className="mt-1 text-xs text-slate-400">Stored status, not a live health check. Unknown is not healthy.</p>
         </div>
         <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-500">
           {total} resources
@@ -38,7 +38,7 @@ export function HealthOverview({
             <span className="text-xl font-semibold text-slate-400">0</span>
           </div>
           <p className="text-xs font-medium text-slate-500">No resources registered</p>
-          <p className="mt-1 text-[11px] text-slate-400">Monitoring is not connected yet</p>
+          <p className="mt-1 text-[11px] text-slate-400">Register resources to see recorded status.</p>
         </div>
       ) : (
         <div className="flex h-[215px] items-center">

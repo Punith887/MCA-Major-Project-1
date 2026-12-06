@@ -25,7 +25,7 @@ it("shows real units and registers the selected runtime with the project", async
   expect(screen.getByRole("option", {name: "minishop"})).toBeTruthy();
   expect(screen.getByText(/RAM: 1.00 MiB/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Register selected container" }));
-  await waitFor(() => expect(registerContainerResource).toHaveBeenCalledWith("project-1", "backend"));
+  await waitFor(() => expect(registerContainerResource).toHaveBeenCalledWith("project-1", "backend", "a".repeat(64)));
   expect(refresh).toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "View linked incidents" }).getAttribute("href")).toBe("/incidents");
 });
@@ -45,4 +45,12 @@ it("shows warm-up explicitly and prevents registration without a project", async
   render(<MemoryRouter><ContainerMonitoring projectId="" onRegistered={async () => {}} /></MemoryRouter>);
   await screen.findByText(/Warming up/);
   expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
+});
+
+
+it("reports missing optional telemetry as unknown rather than healthy", async () => {
+  vi.mocked(getContainerMetrics).mockResolvedValue([]);
+  render(<MemoryRouter><ContainerMonitoring projectId="" onRegistered={async () => {}} /></MemoryRouter>);
+  expect(await screen.findByText(/Application health is unknown/)).toBeTruthy();
+  expect(screen.queryByText(/CPU: 0/)).toBeNull();
 });

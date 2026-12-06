@@ -1,3 +1,4 @@
+import { DEPLOYMENT_LABEL } from "../utils/deployment";
 import {
   Activity,
   AlertTriangle,
@@ -94,7 +95,7 @@ export default function Dashboard() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">Operations overview</p>
           <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Good to see you</h2>
-          <p className="mt-1 text-sm text-slate-500">A clear view of your local environment and stored platform records.</p>
+          <p className="mt-1 text-sm text-slate-500">{DEPLOYMENT_LABEL}: recorded resource status and live host telemetry.</p>
         </div>
       </section>
 
@@ -106,7 +107,7 @@ export default function Dashboard() {
         <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard label="Monitored resources" value={overview.total_monitored_resources} detail="Registered in the application database" icon={Boxes} accent="blue" />
-            <MetricCard label="Healthy resources" value={overview.healthy_resources} detail="Status recorded in the database" icon={CheckCircle2} accent="green" />
+            <MetricCard label="Recorded healthy resources" value={overview.healthy_resources} detail="Status recorded in the database" icon={CheckCircle2} accent="green" />
             <MetricCard label="Active incidents" value={overview.open_incidents} detail="Open or acknowledged incidents" icon={AlertTriangle} accent="amber" />
             <MetricCard label="Recent deployments" value={overview.recent_deployments} detail="Database records from the last 7 days" icon={Rocket} accent="red" />
           </section>

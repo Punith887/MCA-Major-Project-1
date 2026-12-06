@@ -1,3 +1,4 @@
+import { DEPLOYMENT_LABEL } from "../../utils/deployment";
 import {
   Activity,
   AlertTriangle,
@@ -99,7 +100,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.035] p-3">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
             <span className="h-2 w-2 rounded-full bg-amber-400" />
-            Demo environment
+            {DEPLOYMENT_LABEL}
           </div>
           <p className="mt-1.5 pl-4 text-[11px] leading-4 text-slate-500">
             Container telemetry in Infrastructure

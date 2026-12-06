@@ -1,4 +1,6 @@
 // Dedicated sanitized files only; no Docker socket or host log access.
+// Preserve the JSON line: stream_id is filtered at query time after | json.
+// Do not promote rollout IDs to indexed labels or replace the line with stage.output.
 loki.source.file "applications" {
   targets = [
     {__path__ = "/logs/backend/events.jsonl", source = "backend"},
