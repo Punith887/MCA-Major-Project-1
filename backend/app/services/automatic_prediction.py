@@ -31,9 +31,9 @@ def latest(db, resource_id, actions):
 
 
 def authorized_resource(
-    db, settings, resource_id, *, user_id=None, lock=False
+    db, settings, resource_id, *, user_id=None, lock=False, require_configured=True
 ):
-    if settings.predictive_monitor_resource_id != resource_id:
+    if require_configured and settings.predictive_monitor_resource_id != resource_id:
         return None
 
     statement = (
@@ -99,6 +99,8 @@ from ai_engine.predictive_engine import InsufficientDataError
 from app.services.prediction_service import predict_minishop_metrics
 from app.services.predictive_persistence import persist_predictive_alerts
 from app.services.prometheus_service import PrometheusError
+from app.services.http_detection_service import HttpRuntimeMismatch
+from app.services.monitoring_lifecycle import require_current_runtime
 
 
 log = logging.getLogger(__name__)
@@ -132,6 +134,7 @@ class AutomaticPredictor:
         self.stopping = Event()
         self.cycle_lock = Lock()
         self.thread = None
+        self.next_attempt = None
 
     def start(self):
         if not self.settings.predictive_monitor_enabled:
@@ -210,6 +213,9 @@ class AutomaticPredictor:
                 return
 
             config_id = config.id
+            if (self.next_attempt and self.next_attempt[:2] == (resource_id, config_id)
+                    and self.clock() < self.next_attempt[2]):
+                return
 
             last = latest(db, resource_id, [SUCCESS, FAILURE])
 
@@ -236,13 +242,19 @@ class AutomaticPredictor:
                     return
 
         started = self.clock()
+        self.next_attempt = (resource_id, config_id,
+                             started + self.settings.predictive_monitor_interval_seconds)
         source = None
         forecast = None
         error = None
 
         try:
             source = self.source_factory()
+            require_current_runtime(resource_name, source)
             forecast = predict_minishop_metrics(source)
+
+        except HttpRuntimeMismatch:
+            error = "runtime_mismatch"
 
         except InsufficientDataError:
             error = "insufficient_telemetry"
@@ -310,6 +322,13 @@ class AutomaticPredictor:
                             db, owner_id, resource_id, forecast
                         )
 
+                if error == "runtime_mismatch":
+                    prior = latest(db, resource_id, [SUCCESS, FAILURE])
+                    if (prior and prior.action == FAILURE and prior.user_id == owner_id
+                            and prior.details.get("error") == error
+                            and prior.details.get("config_revision", config_id) == config_id):
+                        return
+
                 db.add(AuditLog(
                     user_id=owner_id,
                     action=SUCCESS if error is None else FAILURE,
@@ -320,6 +339,7 @@ class AutomaticPredictor:
                         "finished_at": self.clock(),
                         "result": result,
                         "error": error,
+                        "config_revision": config_id,
                     },
                 ))
 

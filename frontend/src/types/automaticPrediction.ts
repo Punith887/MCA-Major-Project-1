@@ -1,6 +1,8 @@
 export type AutomaticMonitorState =
   | "unavailable"
   | "paused"
+  | "pause_unverified"
+  | "runtime_mismatch"
   | "waiting"
   | "delayed"
   | "degraded"
@@ -18,10 +20,12 @@ export interface AutomaticMonitorStatus {
   interval_seconds: number;
   status: AutomaticMonitorState;
   last_run: AutomaticMonitorRun | null;
+  retired_preferences?: { resource_id: string; resource_name: string }[];
 }
 
 export interface AutomaticMonitorConfig {
   enabled: boolean;
+  resource_id?: string;
 }
 
 export interface PersistentPredictiveAlert {

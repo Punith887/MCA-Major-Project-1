@@ -1,4 +1,4 @@
-import { formatResourceName } from "../utils/deployment";
+import { DEPLOYMENT_LABEL, formatResourceName } from "../utils/deployment";
 import { Activity, ExternalLink, Plus, Server } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "../services/api";
@@ -90,10 +90,10 @@ export default function MonitoringPage() {
   return (
     <div className="space-y-6">
       <section>
-        <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">Local telemetry</p>
+        <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">{DEPLOYMENT_LABEL}</p>
         <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Infrastructure monitoring</h2>
         <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
-          Associate a healthy Prometheus scrape job with a local project before running
+          Associate a healthy Prometheus scrape job with an owned project before running
           anomaly detection. Application jobs measure process and HTTP metrics;
           container resources use real CPU and RAM observations.
         </p>
@@ -114,7 +114,7 @@ export default function MonitoringPage() {
             <form onSubmit={handleCreateProject} className="panel space-y-4 p-5">
               <div className="flex items-center gap-2">
                 <Plus size={17} className="text-brand" />
-                <h3 className="text-sm font-semibold text-ink">Create local project</h3>
+                <h3 className="text-sm font-semibold text-ink">Create project</h3>
               </div>
               <label className="block text-xs font-medium text-slate-600" htmlFor="project-name">
                 Project name
@@ -126,7 +126,7 @@ export default function MonitoringPage() {
                 value={projectName}
                 onChange={(event) => setProjectName(event.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand"
-                placeholder="Local AIOps project"
+                placeholder="AIOps project"
               />
               <button
                 type="submit"

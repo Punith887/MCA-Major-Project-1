@@ -18,7 +18,9 @@ from test_api import register, login
 
 
 @pytest.fixture
-def setup(http_setup):
+def setup(http_setup, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), 'auto_detector_enabled', True)
     with TestingSessionLocal() as db:
         owner = db.scalar(select(User).where(User.email == 'student@example.com'))
         owner.role = UserRole.DEVOPS_ENGINEER
@@ -47,7 +49,7 @@ def test_default_off_owner_controls_and_validation(client, setup):
     assert client.get(path).status_code == 401
     assert client.post(path, json={'enabled': True}, headers=headers).status_code == 200
     assert client.get(path, headers=headers).json()['state'] == 'unavailable'
-    assert client.post(path, json={'enabled': False}, headers=headers).json()['state'] == 'paused'
+    assert client.post(path, json={'enabled': False}, headers=headers).json()['state'] == 'pause_unverified'
     before = count(AuditLog)
     client.post(path, json={'enabled': False}, headers=headers)
     assert count(AuditLog) == before
@@ -181,3 +183,56 @@ def test_background_thread_detects_without_browser_poll(client, setup):
             detector.stop()
     assert not detector.thread.is_alive()
     assert count(Incident) == 1
+
+
+@pytest.mark.parametrize("worker_enabled", [False, True])
+def test_retired_disable_works_without_worker_or_telemetry(client, setup, monkeypatch, worker_enabled):
+    from app.core.config import get_settings
+    source, headers, resource, _ = setup
+    path = f'/api/monitoring/resources/{resource["id"]}/automatic-detection'
+    assert client.post(path, json={"enabled": True}, headers=headers).status_code == 200
+    before = count(AuditLog)
+    monkeypatch.setattr(get_settings(), "auto_detector_enabled", worker_enabled)
+    with patch.object(source, "query_container_metrics", side_effect=AssertionError("No telemetry on disable")):
+        response = client.post(path, json={"enabled": False}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["enabled"] is False
+    assert response.json()["state"] == "pause_unverified"
+    assert count(AuditLog) == before + 1
+    with TestingSessionLocal() as db:
+        assert db.get(InfrastructureResource, UUID(resource["id"])).resource_name == resource["resource_name"]
+
+
+@pytest.mark.parametrize("available,identity,expected", [
+    (False, "a" * 64, 409), (True, "b" * 64, 409), (True, None, 503),
+])
+def test_enable_requires_worker_and_current_identity(client, setup, monkeypatch, available, identity, expected):
+    from app.core.config import get_settings
+    source, headers, resource, _ = setup
+    monkeypatch.setattr(get_settings(), "auto_detector_enabled", available)
+    before = count(AuditLog)
+    with patch.object(source, "query_container_metrics", return_value=(
+        [{"service": "minishop", "container_id": identity}] if identity else []
+    )):
+        response = client.post(f'/api/monitoring/resources/{resource["id"]}/automatic-detection',
+                               json={"enabled": True}, headers=headers)
+    assert response.status_code == expected
+    assert count(AuditLog) == before
+
+
+def test_retired_worker_skips_detection_and_deduplicates_across_restart(client, setup):
+    source, headers, resource, _ = setup
+    client.post(f'/api/monitoring/resources/{resource["id"]}/automatic-detection',
+                json={"enabled": True}, headers=headers)
+    now = [1000.]
+    detector = worker(source, now)
+    with patch.object(source, "query_container_metrics", return_value=[
+        {"service": "minishop", "container_id": "b" * 64}
+    ]), patch.object(source, "query_minishop_http", side_effect=AssertionError("Retired resource polled")):
+        detector.tick()
+        now[0] += 15
+        detector.tick()
+        worker(source, now).tick()
+    with TestingSessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == FAILURE)) == 1
+    assert count(Incident) == 0

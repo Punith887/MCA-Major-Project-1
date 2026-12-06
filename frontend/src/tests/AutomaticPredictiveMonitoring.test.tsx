@@ -34,7 +34,7 @@ const paused: AutomaticMonitorStatus = {
   enabled: false,
   scheduler_available: true,
   interval_seconds: 300,
-  status: "paused",
+  status: "pause_unverified",
   last_run: null,
 };
 
@@ -84,10 +84,10 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it("displays paused monitoring and forecast interval", async () => {
+it("displays an unverified pause and forecast interval", async () => {
   render(<AutomaticPredictiveMonitoring />);
 
-  expect(await screen.findByText("paused")).toBeTruthy();
+  expect(await screen.findByText("pause_unverified")).toBeTruthy();
   expect(screen.getByText("5 minutes")).toBeTruthy();
   expect(screen.getByText("Not started")).toBeTruthy();
 });
@@ -109,10 +109,10 @@ it("enables monitoring", async () => {
   }));
 
   expect(configureAutomaticMonitor)
-    .toHaveBeenCalledWith({ enabled: true });
+    .toHaveBeenCalledWith({ enabled: true, resource_id: "test-resource" });
 
   expect(await screen.findByRole("button", {
-    name: "Pause monitoring",
+    name: "Disable saved preference",
   })).toBeTruthy();
 });
 
@@ -129,11 +129,11 @@ it("pauses monitoring", async () => {
   render(<AutomaticPredictiveMonitoring />);
 
   await user.click(await screen.findByRole("button", {
-    name: "Pause monitoring",
+    name: "Disable saved preference",
   }));
 
   expect(configureAutomaticMonitor)
-    .toHaveBeenCalledWith({ enabled: false });
+    .toHaveBeenCalledWith({ enabled: false, resource_id: "test-resource" });
 
   expect(await screen.findByRole("button", {
     name: "Enable monitoring",
@@ -237,7 +237,7 @@ it("refreshes monitoring status", async () => {
 
   render(<AutomaticPredictiveMonitoring />);
 
-  await screen.findByText("paused");
+  await screen.findByText("pause_unverified");
 
   await user.click(screen.getByRole("button", {
     name: "Refresh monitoring",
@@ -247,4 +247,24 @@ it("refreshes monitoring status", async () => {
     expect(getAutomaticMonitorStatus)
       .toHaveBeenCalledTimes(2);
   });
+});
+
+it("can disable an old preference without changing the new resource", async () => {
+  vi.mocked(getAutomaticMonitorStatus).mockResolvedValue({
+    ...paused, scheduler_available:false,
+    retired_preferences:[{resource_id:"old-resource",resource_name:"minishop:old-runtime"}],
+  });
+  vi.mocked(configureAutomaticMonitor).mockResolvedValue(paused);
+  render(<AutomaticPredictiveMonitoring />);
+  await userEvent.click(await screen.findByRole("button",{name:"Disable old preference"}));
+  expect(configureAutomaticMonitor).toHaveBeenCalledWith({enabled:false,resource_id:"old-resource"});
+});
+
+it("allows disabling when the scheduler is unavailable without claiming execution paused", async () => {
+  vi.mocked(getAutomaticMonitorStatus).mockResolvedValue({...active,scheduler_available:false,status:"unavailable"});
+  vi.mocked(configureAutomaticMonitor).mockResolvedValue({...paused,scheduler_available:false});
+  render(<AutomaticPredictiveMonitoring />);
+  await userEvent.click(await screen.findByRole("button",{name:"Disable saved preference"}));
+  expect(configureAutomaticMonitor).toHaveBeenCalledWith({enabled:false,resource_id:"test-resource"});
+  expect(screen.queryByText("Automatic monitoring is paused.")).toBeNull();
 });

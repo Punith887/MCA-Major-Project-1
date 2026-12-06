@@ -47,6 +47,28 @@ def test_rotation_dedup_order_and_filters(files):
     assert search(request_id="b" * 32)["events"] == []
 
 
+def test_file_reader_enforces_rollout_binding_including_backups(files, monkeypatch):
+    current = record(stream_id="a" * 32)
+    write(files["backend"], [current, record(stream_id="b" * 32)])
+    write(files["backend"].with_suffix(".jsonl.1"), [record()])
+    monkeypatch.setattr(logs, "get_settings", lambda: SimpleNamespace(
+        log_search_enabled=True, log_reader_mode="file", log_require_stream_id=True,
+        log_source_streams={"backend": "a" * 32}))
+    end = datetime.now(timezone.utc)
+    result = logs.get_log_reader().search("backend", end - timedelta(minutes=30), end)
+    assert [row["event_id"] for row in result["events"]] == [current["event_id"]]
+    assert result["invalid_entries"] == 2
+
+
+def test_file_reader_required_binding_missing_fails_closed(monkeypatch):
+    monkeypatch.setattr(logs, "get_settings", lambda: SimpleNamespace(
+        log_search_enabled=True, log_reader_mode="file", log_require_stream_id=True,
+        log_source_streams={}))
+    with pytest.raises(HTTPException) as error:
+        logs.get_log_reader()
+    assert error.value.status_code == 503
+
+
 def test_caps_and_partial_lines(files):
     write(files["backend"], [record() for _ in range(101)])
     assert len(search()["events"]) == 100

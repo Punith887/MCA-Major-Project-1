@@ -11,12 +11,13 @@ from logging.handlers import RotatingFileHandler
 import math
 import os
 import re
+import stat
 import time
 from uuid import uuid4
 
 request_id_context: ContextVar[str | None] = ContextVar("request_id", default=None)
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
-SENSITIVE = re.compile(r"password|passwd|secret|token|authorization|cookie|credential|payment|card|email", re.I)
+SENSITIVE = re.compile(r"password|passwd|secret|token|api[_ -]?key|authorization|cookie|credential|payment|card|email", re.I)
 FIELDS = {"event_id", "request_id", "trace_id", "method", "path", "status_code",
           "duration_ms", "error_category", "exception_type", "action", "scenario", "fault_id",
           "category", "incident_id", "sample_count", "anomalies_created", "incidents_created", "stream_id"}
@@ -32,7 +33,7 @@ def redact(value, depth=0):
         return [redact(v, depth + 1) for v in value[:32]]
     if isinstance(value, str):
         value = value[:4096]
-        value = re.sub(r'''(?i)(["']?(?:password|passwd|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]\s*)(["'])(.*?)\2''',
+        value = re.sub(r'''(?is)(["']?(?:password|passwd|secret|token|api[_ -]?key|authorization|cookie)["']?\s*[:=]\s*)(["'])(.*?)(?:\2|$)''',
                        r'\1"[REDACTED]"', value)
         value = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [REDACTED]", value)
         value = re.sub(r"(?i)\b(password|passwd|secret|token|api[_-]?key|authorization|cookie)\s*[=:]\s*[^\s,;]+",
@@ -91,7 +92,17 @@ class QuietRotatingHandler(RotatingFileHandler):
         import os
 
         def opener(path, flags):
-            return os.open(path, flags, 0o640)
+            fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o640)
+            try:
+                metadata = os.fstat(fd)
+                if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+                    raise OSError("Log destination must be a private regular file")
+                if hasattr(os, "fchmod"):
+                    os.fchmod(fd, 0o640)
+                return fd
+            except BaseException:
+                os.close(fd)
+                raise
 
         return open(
             self.baseFilename,

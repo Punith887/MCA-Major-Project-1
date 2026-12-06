@@ -1,0 +1,19 @@
+# Optional Unix-socket bridge; no listener or shopping fault is enabled by default.
+# Layer after compose.gcp.yml and compose.gcp-http.yml.
+services:
+  backend:
+    environment:
+      MINISHOP_DEMO_ENABLED: ${GCP_DEMO_ENABLED:-false}
+      MINISHOP_DEMO_EMERGENCY_DISABLED: ${GCP_DEMO_EMERGENCY_DISABLED:-false}
+      MINISHOP_DEMO_RESOURCE_ID: ${GCP_DEMO_RESOURCE_ID:?Set the authorized current MiniShop resource UUID}
+      MINISHOP_DEMO_SECRET_FILE: /run/secrets/minishop_demo
+    secrets: [minishop_demo]
+    volumes: ["gcp_demo_socket:/run/minishop-demo:ro"]
+  minishop:
+    environment:
+      MINISHOP_DEMO_ENABLED: ${GCP_DEMO_ENABLED:-false}
+      MINISHOP_DEMO_SOCKET_ENABLED: ${GCP_DEMO_ENABLED:-false}
+      MINISHOP_CHECKOUT_DEMO_ENABLED: "false"
+    volumes: ["gcp_demo_socket:/run/minishop-demo"]
+volumes:
+  gcp_demo_socket: {external: true}

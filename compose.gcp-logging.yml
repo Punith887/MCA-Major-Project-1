@@ -10,8 +10,10 @@ services:
       LOKI_URL: http://loki:3100
       LOG_REQUIRE_STREAM_ID: "true"
       LOG_SOURCE_RESOURCES: ${GCP_LOG_SOURCE_RESOURCES:-{}}
+      LOG_SOURCE_RESOURCES_FILE: /run/secrets/log_source_resources
       LOG_SOURCE_STREAMS: '{"backend":"${GCP_BACKEND_LOG_STREAM}","minishop":"${GCP_MINISHOP_LOG_STREAM}"}'
     volumes: ["gcp_backend_logs:/var/log/aiops"]
+    secrets: [log_source_resources]
     networks: [logs]
   minishop:
     environment:
@@ -61,6 +63,9 @@ services:
       options: {max-size: "1m", max-file: "2"}
 networks:
   logs: {internal: true}
+secrets:
+  log_source_resources:
+    file: ${GCP_LOG_BINDING_FILE:?Set an external operator-owned source-to-resource JSON file}
 # Must be provisioned on quota-bound storage, owned by 10001:10001 before rollout.
 volumes:
   gcp_backend_logs: {external: true}

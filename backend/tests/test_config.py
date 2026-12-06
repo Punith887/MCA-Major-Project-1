@@ -31,3 +31,11 @@ def test_development_rejects_placeholder_jwt_secret():
 def test_production_requires_a_long_generated_jwt_secret():
     with pytest.raises(ValidationError, match="locally generated"):
         Settings(environment="production", secret_key="short-secret")
+
+
+def test_compose_empty_predictive_binding_is_disabled_and_invalid_uuid_rejected():
+    config = Settings(_env_file=None, environment="test", predictive_monitor_resource_id="", predictive_monitor_enabled=False)
+    assert config.predictive_monitor_resource_id is None
+    assert not config.predictive_monitor_enabled
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, environment="test", predictive_monitor_resource_id="not-a-uuid")

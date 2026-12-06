@@ -1,6 +1,7 @@
 """Authenticated automatic predictive monitoring controls."""
 
 import time
+from uuid import UUID
 from math import isfinite
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,7 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_prometheus_client
 from app.core.config import get_settings
+from app.models.infrastructure_resource import InfrastructureResource
+from app.models.project import Project
+from app.services.monitoring_lifecycle import validate_enable
 from app.core.permissions import require_roles
 from app.database.connection import get_db
 from app.models.audit_log import AuditLog
@@ -37,10 +42,11 @@ allowed_user = require_roles(
 class MonitorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(strict=True)
+    resource_id: UUID | None = None
 
 
-def resolve_resource(db, user, settings, *, lock=False):
-    resource_id = settings.predictive_monitor_resource_id
+def resolve_resource(db, user, settings, *, lock=False, resource_id=None, allow_retired=False):
+    resource_id = resource_id or settings.predictive_monitor_resource_id
 
     if resource_id is None:
         raise HTTPException(
@@ -53,6 +59,7 @@ def resolve_resource(db, user, settings, *, lock=False):
         resource_id,
         user_id=user.id,
         lock=lock,
+        require_configured=not allow_retired,
     )
 
     if authorized is None:
@@ -68,7 +75,8 @@ def build_status(db, resource, user, settings):
         db, resource.id, user.id
     )["enabled"]
 
-    available = settings.predictive_monitor_enabled
+    available = (settings.predictive_monitor_enabled
+                 and resource.id == settings.predictive_monitor_resource_id)
     interval = settings.predictive_monitor_interval_seconds
 
     last = latest(
@@ -95,10 +103,15 @@ def build_status(db, resource, user, settings):
                 "successful": last.action == SUCCESS,
             }
 
-    if not available:
+    config = latest(db, resource.id, [CONFIG])
+    if not enabled:
+        state = "pause_unverified"
+    elif not available:
         state = "unavailable"
-    elif not enabled:
-        state = "paused"
+    elif last_run and last.details.get("error") == "runtime_mismatch":
+        state = "runtime_mismatch"
+    elif last_run and config and last.details.get("config_revision") != config.id:
+        state = "waiting"
     elif last_run is None:
         state = "waiting"
     elif time.time() - last_run["finished_at"] > interval + 60:
@@ -115,6 +128,7 @@ def build_status(db, resource, user, settings):
         "interval_seconds": interval,
         "status": state,
         "last_run": last_run,
+        "pause_note": "Preference only. An in-flight cycle may finish; execution pause is not verified.",
     }
 
 
@@ -126,7 +140,21 @@ def read_status(
     settings = get_settings()
     resource = resolve_resource(db, user, settings)
 
-    return build_status(db, resource, user, settings)
+    result = build_status(db, resource, user, settings)
+    # Retained preferences are not transferred to a newly configured resource.
+    # Expose only this authorized owner's old preferences for explicit cleanup.
+    candidates = db.scalars(select(InfrastructureResource).join(Project).where(
+        Project.owner_id == user.id,
+        InfrastructureResource.resource_type == "docker_container",
+        InfrastructureResource.prometheus_job == "docker-containers",
+        InfrastructureResource.id != resource.id,
+        InfrastructureResource.resource_name.like("minishop:%"),
+    )).all()
+    result["retired_preferences"] = [
+        {"resource_id": str(row.id), "resource_name": row.resource_name}
+        for row in candidates if preferences(db, row.id, user.id)["enabled"]
+    ]
+    return result
 
 
 @router.post("/config")
@@ -134,17 +162,18 @@ def configure(
     payload: MonitorConfig,
     user: User = Depends(allowed_user),
     db: Session = Depends(get_db),
+    source=Depends(get_prometheus_client),
 ):
     settings = get_settings()
 
     resource = resolve_resource(
-        db, user, settings, lock=True
+        db, user, settings, lock=True, resource_id=payload.resource_id, allow_retired=True
     )
 
-    if payload.enabled and not settings.predictive_monitor_enabled:
-        raise HTTPException(
-            409, "Predictive scheduler is disabled."
-        )
+    if payload.enabled:
+        if resource.id != settings.predictive_monitor_resource_id:
+            raise HTTPException(409, "Predictive resource changed. Refresh before enabling; the old preference can still be disabled.")
+        validate_enable(resource, settings.predictive_monitor_enabled, source)
 
     current = preferences(db, resource.id, user.id)
 

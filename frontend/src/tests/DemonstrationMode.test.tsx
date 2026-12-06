@@ -53,11 +53,13 @@ it("blocks conflicting changes and never reports stale status after a failed wri
   expect((screen.getByRole('button',{name:'Manual DevOps'}) as HTMLButtonElement).disabled).toBe(true);
 });
 
-it("disables all writes when an outside configuration revision is detected", async () => {
+it("allows manual disable but blocks enable and restoration after a configuration conflict", async () => {
   vi.mocked(api.get).mockResolvedValue({data:{...state,configuration_conflict:true,restore_available:false}});
   render(<DemonstrationMode resources={resources} canManage />);
   await screen.findByRole('alert');
-  for (const button of screen.getAllByRole('button')) expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button',{name:'Manual DevOps'}) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button',{name:'Intelligent AIOps'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button',{name:'Restore original configuration'}) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("does not let a slow previous resource read replace the selected resource state", async () => {
@@ -79,4 +81,14 @@ it("fails closed on initial status failure and performs no calls without resourc
   render(<DemonstrationMode resources={resources} canManage />);
   await screen.findByRole('alert');
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("keeps Manual DevOps available when the worker is disabled", async () => {
+  vi.mocked(api.get).mockResolvedValue({data:{...state,monitor:{...state.monitor,enabled:true,worker_enabled:false,state:"runtime_mismatch"}}});
+  vi.mocked(api.post).mockResolvedValue({data:{...state,effective_state:"pause_unverified"}});
+  render(<DemonstrationMode resources={resources} canManage />);
+  await screen.findByText(/global worker is unavailable/);
+  await userEvent.click(screen.getByRole("button",{name:"Manual DevOps"}));
+  expect(api.post).toHaveBeenCalledWith("/monitoring/resources/r/demonstration-mode",{mode:"manual",expected_revision:7});
+  expect(await screen.findByText("Verified backend state: pause_unverified")).toBeTruthy();
 });

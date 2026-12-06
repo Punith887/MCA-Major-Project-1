@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, getApiErrorMessage } from "../services/api";
 import type { MonitoringResource } from "../services/monitoring";
+import DemonstrationFault from "./DemonstrationFault";
 
 interface ModeStatus {
   resource_id: string;
@@ -12,7 +13,8 @@ interface ModeStatus {
   restore_available: boolean;
   restored: boolean;
   monitor: {
-    enabled: boolean; interval_seconds: number; worker_health: string;
+    enabled: boolean; interval_seconds: number; worker_health: string; worker_enabled?: boolean;
+    state?: string;
     prometheus: string; detected_incidents: number; last_success_time: number | null;
   };
 }
@@ -78,17 +80,19 @@ function ResourceMode({ resourceId, canManage }: { resourceId: string; canManage
     {status && <>
       <p>Detector preference: {status.monitor.enabled ? "enabled" : "disabled"} · Interval: {status.monitor.interval_seconds}s</p>
       <p>Worker: {status.monitor.worker_health} · Last telemetry assessment: {status.monitor.prometheus}</p>
+      {status.monitor.worker_enabled === false && <p>The global worker is unavailable; Manual DevOps can still disable the saved preference.</p>}
+      {status.monitor.state === "runtime_mismatch" && <p>Retired or mismatched runtime. Manual DevOps disables its preference without requiring telemetry.</p>}
       <p>Recorded HTTP incidents: {status.monitor.detected_incidents}</p>
       <p>Last successful cycle: {status.monitor.last_success_time ? new Date(status.monitor.last_success_time * 1000).toLocaleString() : "Unavailable"}</p>
       {status.original_configuration && <p>Original configuration: {status.original_configuration.enabled ? "enabled" : "disabled"}, {status.original_configuration.interval_seconds}s</p>}
       {status.restored && <p>Original configuration restored.</p>}
-      {status.configuration_conflict && <p role="alert">Detector settings changed outside mode control. Restoration is blocked to preserve those changes.</p>}
+      {status.configuration_conflict && <p role="alert">Detector settings changed outside mode control. Restoration is blocked to preserve those changes. Manual DevOps can still disable the current preference with a new snapshot.</p>}
     </>}
     {!canManage && <p>Admin or DevOps role required to change modes.</p>}
     <div className="flex flex-wrap gap-3">
-      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status || saving || status.configuration_conflict} onClick={() => void change("manual")}>Manual DevOps</button>
-      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status || saving || status.configuration_conflict} onClick={() => void change("aiops")}>Intelligent AIOps</button>
-      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status?.restore_available || saving} onClick={() => void change("restore")}>Restore original configuration</button>
+      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status || saving} onClick={() => void change("manual")}>Manual DevOps</button>
+      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status || saving || status.configuration_conflict || status.monitor.worker_enabled === false} onClick={() => void change("aiops")}>Intelligent AIOps</button>
+      <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={!canManage || !status?.restore_available || saving || (status.original_configuration?.enabled === true && status.monitor.worker_enabled === false)} onClick={() => void change("restore")}>Restore original configuration</button>
     </div>
     {error && <p role="alert">{error}</p>}
   </div>;
@@ -100,7 +104,7 @@ export default function DemonstrationMode({ resources, canManage }: { resources:
   const resourceId = eligible.some(r => r.id === selected) ? selected : eligible[0]?.id;
   return <section className="panel space-y-3 p-5" aria-label="Protected demonstration mode">
     <h3 className="font-semibold">Traditional DevOps vs Intelligent AIOps — Mode Control</h3>
-    <p className="text-sm">Changes only this resource’s automatic HTTP detection preference. Telemetry collection continues. Fault injection and recovery are not available in D1.</p>
+    <p className="text-sm">Mode changes affect only this resource’s automatic HTTP detection preference. Telemetry collection continues. Private probe controls are separately opt-in; no infrastructure recovery is executed.</p>
     {resourceId ? <>
       <label className="block">Demonstration resource
         <select className="block w-full border p-2" value={resourceId} onChange={e => setSelected(e.target.value)}>
@@ -108,6 +112,7 @@ export default function DemonstrationMode({ resources, canManage }: { resources:
         </select>
       </label>
       <ResourceMode key={resourceId} resourceId={resourceId} canManage={canManage} />
+      <DemonstrationFault key={`fault-${resourceId}`} resourceId={resourceId} canManage={canManage} />
     </> : <p>No registered MiniShop resource in this project.</p>}
   </section>;
 }

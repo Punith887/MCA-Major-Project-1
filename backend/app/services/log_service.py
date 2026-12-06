@@ -6,7 +6,9 @@ import os
 import stat
 from pathlib import Path
 from threading import BoundedSemaphore
+from time import monotonic
 from typing import Literal
+from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
@@ -50,12 +52,30 @@ class LogEvent(BaseModel):
     fault_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{24}$")
 
 
+def source_bindings(settings):
+    if not settings.log_source_resources_file:
+        return settings.log_source_resources
+    try:
+        # Authoritative operator-owned file, reloaded without recreating the
+        # backend container whose runtime is itself one of the bindings.
+        with open(settings.log_source_resources_file, "rb") as source:
+            raw = source.read(4097)
+        if len(raw) > 4096:
+            raise ValueError("Oversized binding")
+        values = json.loads(raw)
+        if not isinstance(values, dict) or not set(values).issubset({"backend", "minishop"}):
+            raise ValueError("Invalid binding")
+        return {key: UUID(value) for key, value in values.items()}
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        raise HTTPException(503, "Log source bindings unavailable.") from None
+
+
 def authorize_source(db, user, project_id, source):
     # Shared process logs have no trustworthy tenant attribution. Source ownership
     # alone is insufficient; only platform admins may inspect file-mode logs.
     if user.role != UserRole.ADMIN:
         raise HTTPException(403, "Shared application logs require administrator access.")
-    resource_id = get_settings().log_source_resources.get(source)
+    resource_id = source_bindings(get_settings()).get(source)
     resource = db.scalar(select(InfrastructureResource).join(Project).where(
         InfrastructureResource.id == resource_id, Project.id == project_id, Project.owner_id == user.id,
     )) if resource_id else None
@@ -96,6 +116,7 @@ class LokiReader:
         self.streams = streams or {}
 
     def search(self, source, start, end, level=None, request_id=None, search=None):
+        validate_window(start, end)
         if not QUERY_SLOTS.acquire(blocking=False):
             raise LogBackendUnavailable()
         try:
@@ -120,15 +141,21 @@ class LokiReader:
                   "end": str(int(end.timestamp() * 1_000_000_000)), "limit": MAX_RESULTS + 1,
                   "direction": "backward"}
         try:
+            deadline = monotonic() + 5
             with httpx.Client(base_url=self.base_url, transport=self.transport, timeout=5,
-                              trust_env=False, follow_redirects=False) as client:
+                              trust_env=False, follow_redirects=False,
+                              headers={"Accept-Encoding": "identity"}) as client:
                 with client.stream("GET", "/loki/api/v1/query_range", params=params) as response:
                     response.raise_for_status()
+                    if response.headers.get("content-encoding", "identity").lower() != "identity":
+                        raise ValueError("Compressed response rejected")
                     body = bytearray()
                     for chunk in response.iter_bytes():
-                        body.extend(chunk)
-                        if len(body) > MAX_BODY:
+                        if monotonic() > deadline or len(body) + len(chunk) > MAX_BODY:
                             raise ValueError("Response too large")
+                        body.extend(chunk)
+            if monotonic() > deadline:
+                raise ValueError("Response deadline exceeded")
             payload = json.loads(body)
             if payload["status"] != "success" or payload["data"]["resultType"] != "streams":
                 raise ValueError("Invalid response")
@@ -171,7 +198,7 @@ class LokiReader:
             events.sort(key=lambda row: (row["timestamp"], row["event_id"]), reverse=True)
             return {"events": events[:MAX_RESULTS], "truncated": count > MAX_RESULTS,
                     "invalid_entries": invalid}
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
             raise LogBackendUnavailable() from None
 
 
@@ -187,6 +214,9 @@ class FileLogReader:
     A bounded tail is a snapshot, not a complete historical search. No file
     offsets or caller-controlled paths survive between requests.
     """
+
+    def __init__(self, streams=None):
+        self.streams = streams or {}
 
     def search(self, source, start, end, level=None, request_id=None, search=None):
         validate_window(start, end)
@@ -249,6 +279,9 @@ class FileLogReader:
                 try:
                     raw = json.loads(line)
                     entry = LogEvent.model_validate(raw).model_dump(exclude_none=True)
+                    expected_stream = self.streams.get(source)
+                    if expected_stream and entry.get("stream_id") != expected_stream:
+                        raise ValueError("Stream identity mismatch")
                     stamp = datetime.fromisoformat(raw["timestamp"])
                     if stamp.tzinfo is None or entry["service"] != source:
                         raise ValueError("Invalid source/time")
@@ -283,8 +316,8 @@ def get_log_reader():
     settings = get_settings()
     if not settings.log_search_enabled:
         raise HTTPException(503, "Log search is disabled.")
-    if settings.log_reader_mode == "file":
-        return FileLogReader()
     if settings.log_require_stream_id and not settings.log_source_streams:
         raise HTTPException(503, "Log stream bindings missing.")
+    if settings.log_reader_mode == "file":
+        return FileLogReader(streams=settings.log_source_streams)
     return LokiReader(settings.loki_url, streams=settings.log_source_streams)

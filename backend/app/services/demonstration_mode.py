@@ -39,6 +39,8 @@ def mode_status(db, resource, worker_enabled):
     if not monitor["enabled"]:
         barrier = pause_verified(db)
         effective = "paused" if barrier is True else "pausing" if barrier is False else "pause_unverified"
+    elif monitor["state"] == "runtime_mismatch":
+        effective = "runtime_mismatch"
     elif monitor["state"] in ("active", "degraded"):
         # An old success must not certify a newly enabled configuration.
         last = monitor["last_attempt"]
@@ -59,7 +61,7 @@ def mode_status(db, resource, worker_enabled):
     }
 
 
-def change_mode(db, resource, user, mode, expected_revision):
+def change_mode(db, resource, user, mode, expected_revision, *, validate_enable):
     """Caller holds the resource row lock, shared with existing configuration API.
 
     Snapshot, configuration and mode event commit atomically. Configuration row
@@ -69,11 +71,14 @@ def change_mode(db, resource, user, mode, expected_revision):
     config_entry = latest(db, resource.id, [CONFIG])
     details = entry.details if entry else None
     active = bool(details and not details["restored"])
-    if active and details["config_revision"] != revision(config_entry):
+    conflict = bool(active and details["config_revision"] != revision(config_entry))
+    if conflict and mode != "manual":
         raise HTTPException(409, "Detector configuration changed outside mode control; no settings overwritten.")
     # Safe replay of the same outcome produces no additional audit writes.
-    if details and ((mode == "restore" and details["restored"]) or
+    if not conflict and details and ((mode == "restore" and details["restored"]) or
                     (active and mode == details["requested_mode"])):
+        if preferences(db, resource.id)["enabled"]:
+            validate_enable(resource)
         return
     if expected_revision != revision(entry):
         raise HTTPException(409, "Mode changed since it was read. Refresh before trying again.")
@@ -84,8 +89,12 @@ def change_mode(db, resource, user, mode, expected_revision):
         original = details["original_configuration"]
         target = dict(original)
     else:
-        original = details["original_configuration"] if active else current
+        # A conflicting manual request starts a new snapshot; retain old audits,
+        # but never restore an obsolete configuration over intervening changes.
+        original = details["original_configuration"] if active and not conflict else current
         target = {**current, "enabled": mode == "aiops"}
+    if target["enabled"]:
+        validate_enable(resource)
     if target != current:
         config_entry = AuditLog(user_id=user.id, action=CONFIG, resource_type="infrastructure_resource",
                                resource_id=str(resource.id), details=target,

@@ -55,9 +55,12 @@ class BrokerExecutor:
                                      follow_redirects=False, transport=self.transport) as client:
             async with client.stream("GET", f"{config.remediation_broker_url}/v1/minishop/{endpoint}",
                 params={"resource_id": str(resource_id), "runtime_id": runtime_id},
-                headers={"Authorization": "Bearer " + config.remediation_broker_token.get_secret_value()}) as response:
+                headers={"Authorization": "Bearer " + config.remediation_broker_token.get_secret_value(),
+                         "Accept-Encoding": "identity"}) as response:
                 if response.status_code != 200:
                     raise ExecutorFailure("broker_unavailable")
+                if response.headers.get("content-encoding", "identity") != "identity":
+                    raise ExecutorFailure("invalid_broker_response")
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     body.extend(chunk)

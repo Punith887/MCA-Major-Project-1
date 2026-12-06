@@ -76,6 +76,13 @@ class Policy:
             return 200, {"ok": True}
         if path == "/containers":
             return 200, self.discover()
+        if path == "/minishop/identity":
+            # Fixed reduced-data endpoint: never authorize remediation from cache.
+            self.expires = 0
+            matches = [row for row in self.discover() if row["service"] == "minishop"]
+            if len(matches) != 1:
+                return 409, {"error": "MiniShop identity unavailable"}
+            return 200, matches[0]
         match = re.fullmatch(r"/stats/([a-f0-9]{64})", path)
         if not match:
             return 403, {"error": "endpoint denied"}

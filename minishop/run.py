@@ -1,6 +1,7 @@
 """Serve shopping and metrics ASGI apps on separate container-only ports."""
 import socket
 import os
+import stat
 from structured_logging import configure_server_logging
 
 import uvicorn
@@ -19,6 +20,8 @@ class Dispatch:
             return
         port = (scope.get("server") or (None, None))[1]
         target = {8010: shop_app, 9100: metrics_app, 9110: self.demo_app}.get(port)
+        if scope.get("server") is None and os.getenv("MINISHOP_DEMO_SOCKET_ENABLED", "false").lower() == "true":
+            target = self.demo_app
         if target is None:
             await JSONResponse({"detail": "Not found."}, 404)(scope, receive, send)
             return
@@ -42,6 +45,22 @@ def main():
         sock.setblocking(False)
         sockets.append(sock)
     try:
+        if demo_app is not None and os.getenv("MINISHOP_DEMO_SOCKET_ENABLED", "false").lower() == "true":
+            path = "/run/minishop-demo/control.sock"
+            try:
+                previous = os.lstat(path)
+            except FileNotFoundError:
+                previous = None
+            if previous is not None:
+                if not stat.S_ISSOCK(previous.st_mode) or previous.st_uid != os.getuid():
+                    raise RuntimeError("Unsafe demo socket destination")
+                os.unlink(path)
+            control = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sockets.append(control)
+            control.bind(path)
+            os.chmod(path, 0o600)
+            control.listen(32)
+            control.setblocking(False)
         config = uvicorn.Config(Dispatch(demo_app), host="0.0.0.0", workers=1, access_log=False)
         configure_server_logging("minishop", os.getenv("ENVIRONMENT", "development"), os.getenv("LOG_FILE", ""))
         uvicorn.Server(config).run(sockets=sockets)

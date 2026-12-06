@@ -13,6 +13,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.services.http_detection_service import detect_http_failure, HttpRuntimeMismatch
 from app.services.prometheus_service import PrometheusError
+from app.services.monitoring_lifecycle import require_current_runtime
 
 CONFIG = "http_monitor_config"
 SUCCESS = "http_monitor_success"
@@ -49,10 +50,16 @@ def monitor_status(db, resource, worker_enabled, now=None):
     details = last.details if last else None
     supported = db.get_bind().dialect.name == "postgresql"
     fresh = bool(details and 0 <= now - details["finished_at"] <= config["interval_seconds"] + 60)
-    state = "paused"
+    state = "pause_unverified"
+    config_entry = latest(db, resource.id, [CONFIG])
     if config["enabled"]:
         state = "unavailable" if not worker_enabled or not supported or not fresh else (
             "active" if last.action == SUCCESS else "degraded")
+        if (details and details.get("error") == "runtime_mismatch"):
+            state = "runtime_mismatch"
+        elif (worker_enabled and supported and fresh and config_entry
+              and details.get("config_revision") != config_entry.id):
+            state = "awaiting_cycle"
     count = db.scalar(select(func.count()).select_from(AuditLog).where(
         AuditLog.action == "minishop_http_checkpoint", AuditLog.resource_id == str(resource.id),
         AuditLog.details["state"].as_string() == "detected",
@@ -86,6 +93,7 @@ class AutomaticDetector:
         self.stopping = Event()
         self.cycle_lock = Lock()
         self.thread = None
+        self.next_attempt = {}
 
     def start(self):
         if self.thread is None:
@@ -127,22 +135,38 @@ class AutomaticDetector:
 
     def process(self, resource_id):
         with self.sessions() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                db.execute(text("SET LOCAL lock_timeout = '5s'"))
+            resource = db.scalar(select(InfrastructureResource).where(
+                InfrastructureResource.id == resource_id,
+            ).with_for_update())
+            if resource is None:
+                return
             config = preferences(db, resource_id)
-            if not config["enabled"]:
+            config_entry = latest(db, resource_id, [CONFIG])
+            if not config["enabled"] or config_entry is None:
+                self.next_attempt.pop(resource_id, None)
+                return
+            config_id = config_entry.id
+            revision, due = self.next_attempt.get(resource_id, (None, 0))
+            if revision == config_id and self.clock() < due:
                 return
             last = latest(db, resource_id, [SUCCESS, FAILURE])
             if last and self.clock() < last.details["finished_at"] + config["interval_seconds"]:
                 return
-            resource = db.get(InfrastructureResource, resource_id)
             project = db.get(Project, resource.project_id)
+            if project is None:
+                return
             user = db.get(User, project.owner_id)
             if user is None or not user.is_active:
                 return
             user_id = user.id
             started = self.clock()
+            self.next_attempt[resource_id] = (config_id, started + config["interval_seconds"])
             source = None
             try:
                 source = self.source_factory()
+                require_current_runtime(resource.resource_name, source)
                 result = detect_http_failure(db, user, resource_id, source)
                 action, error = SUCCESS, None
             except Exception as exc:
@@ -153,7 +177,16 @@ class AutomaticDetector:
             finally:
                 if source is not None:
                     source.close()
+            # Retired runtimes are skipped without a failure event every interval.
+            # A new configuration or a successful cycle permits a new transition event.
+            if error == "runtime_mismatch":
+                prior = latest(db, resource_id, [SUCCESS, FAILURE])
+                if (prior and prior.action == FAILURE
+                        and prior.details.get("error") == error
+                        and prior.details.get("config_revision", config_id) == config_id):
+                    return
             db.add(AuditLog(user_id=user_id, action=action, resource_type="infrastructure_resource",
                             resource_id=str(resource_id), details={"started_at": started,
-                            "finished_at": self.clock(), "result": result, "error": error}))
+                            "finished_at": self.clock(), "result": result, "error": error,
+                            "config_revision": config_id}))
             db.commit()

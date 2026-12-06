@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://localhost:9090"
     host_metrics_provider: Literal["windows-exporter", "node-exporter"] = "windows-exporter"
     auto_detector_enabled: bool = False
+    minishop_demo_enabled: bool = False
+    minishop_demo_emergency_disabled: bool = False
+    minishop_demo_resource_id: UUID | None = None
+    minishop_demo_secret_file: str = ""
     # These enable read-only broker requests only; no state-changing adapter is installed.
     remediation_readonly_enabled: bool = False
     remediation_emergency_disabled: bool = False
@@ -23,6 +27,7 @@ class Settings(BaseSettings):
     remediation_runtime_id: str = Field(default="", pattern=r"^(?:[a-f0-9]{64})?$")
     remediation_broker_url: Literal["http://127.0.0.1:8099", "http://remediation-broker:8099"] = "http://127.0.0.1:8099"
     remediation_broker_token: SecretStr = Field(default=SecretStr(""), repr=False)
+    remediation_broker_token_file: str = ""
     remediation_timeout_seconds: int = Field(default=10, ge=1, le=30)
     remediation_cooldown_seconds: int = Field(default=300, ge=30, le=3600)
     predictive_monitor_enabled: bool = False
@@ -36,6 +41,7 @@ class Settings(BaseSettings):
     log_reader_mode: Literal["file", "loki"] = "loki"
     # Operator-provisioned source -> resource binding. Never inferred from a name.
     log_source_resources: dict[str, UUID] = Field(default_factory=dict)
+    log_source_resources_file: str = ""
     log_source_streams: dict[str, str] = Field(default_factory=dict)
     log_require_stream_id: bool = False
 
@@ -96,8 +102,26 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
+    @field_validator("predictive_monitor_resource_id", mode="before")
+    @classmethod
+    def optional_predictive_resource(cls, value):
+        # Compose supplies an empty value while the optional scheduler is unbound.
+        return None if value == "" else value
+
     @model_validator(mode="after")
     def validate_secret(self) -> "Settings":
+        if self.remediation_broker_token_file:
+            # An explicit file is authoritative; never fall back to an inline token.
+            import re
+            try:
+                with open(self.remediation_broker_token_file, "rb") as source:
+                    raw = source.read(131)
+                token = raw.rstrip(b"\r\n")
+                if len(raw) > 130 or not re.fullmatch(rb"[A-Za-z0-9_-]{43,128}", token):
+                    raise ValueError("Invalid broker token file")
+                self.remediation_broker_token = SecretStr(token.decode("ascii"))
+            except (OSError, ValueError, UnicodeError):
+                self.remediation_broker_token = SecretStr("")
         if self.gemini_api_key_file:
             # Operator-owned secret mount only; never a request-supplied path.
             # Missing/invalid optional credentials preserve deterministic fallback.
@@ -105,7 +129,7 @@ class Settings(BaseSettings):
                 with open(self.gemini_api_key_file, "rb") as source:
                     raw = source.read(513)
                 key = raw.strip().decode("ascii")
-                if not 1 <= len(key) <= 512 or len(raw) > 512 or any(c.isspace() for c in key):
+                if not 1 <= len(key) <= 512 or len(raw) > 512 or any(not (c.isalnum() or c in "_-") for c in key):
                     raise ValueError("Invalid key file")
                 self.gemini_api_key = SecretStr(key)
             except (OSError, ValueError, UnicodeError):

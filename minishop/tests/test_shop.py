@@ -280,3 +280,19 @@ def test_zero_baselines_do_not_count_requests_or_leak_between_instances():
     assert second.requests[("checkout", "POST", 503)] == 0
     assert first.durations[("checkout", "POST")] == [1, 0.25]
     assert second.durations[("checkout", "POST")] == [0, 0.0]
+
+
+def test_opt_in_unix_dispatch_preserves_public_listener_isolation(monkeypatch, demo):
+    import run
+    client, _, _ = demo
+    monkeypatch.setenv("MINISHOP_DEMO_SOCKET_ENABLED", "true")
+    dispatcher = run.Dispatch(client.app)
+    # Model Uvicorn's Unix-socket scope without opening an actual socket.
+    async def unix(scope, receive, send):
+        await dispatcher({**scope, "server": None}, receive, send)
+    with TestClient(unix) as private:
+        assert private.get("/demo/status").status_code == 401
+        assert private.get("/demo/status", headers=client.headers).status_code == 200
+    with TestClient(dispatcher, base_url="http://localhost:8010") as public:
+        assert public.post("/demo/activate", headers=client.headers).status_code == 404
+    assert run.listener_addresses(client.app)[-1] == ("127.0.0.1", 9110)

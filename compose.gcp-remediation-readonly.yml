@@ -1,0 +1,43 @@
+# Explicit read-only opt-in layered onto compose.gcp.yml. No backend command override.
+services:
+  backend:
+    environment:
+      REMEDIATION_READONLY_ENABLED: ${GCP_REMEDIATION_READONLY_ENABLED:-false}
+      REMEDIATION_EMERGENCY_DISABLED: ${GCP_REMEDIATION_EMERGENCY_DISABLED:-true}
+      REMEDIATION_RESOURCE_ID: ${GCP_REMEDIATION_RESOURCE_ID:?Pin the existing MiniShop resource UUID}
+      REMEDIATION_RUNTIME_ID: ${GCP_REMEDIATION_RUNTIME_ID:?Pin the full MiniShop container ID}
+      REMEDIATION_BROKER_URL: http://remediation-broker:8099
+      REMEDIATION_BROKER_TOKEN: ""
+      REMEDIATION_BROKER_TOKEN_FILE: /run/secrets/remediation_broker_token
+      REMEDIATION_TIMEOUT_SECONDS: "10"
+    secrets: [remediation_broker_token]
+    networks: [remediation]
+  remediation-broker:
+    image: mca-major-project-1-remediation-readonly:gcp-linux-v1
+    build:
+      context: .
+      dockerfile: monitoring/remediation-broker/Dockerfile
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.15
+    pids_limit: 16
+    secrets: [remediation_broker_token, remediation_binding]
+    volumes: ["gcp_docker_stats_socket:/run/stats:ro"]
+    networks: [remediation]
+    depends_on:
+      docker-stats-broker: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "2"}
+networks:
+  remediation: {internal: true}
+secrets:
+  remediation_broker_token:
+    file: ${GCP_REMEDIATION_TOKEN_FILE:?External file containing the broker token}
+  remediation_binding:
+    file: ${GCP_REMEDIATION_BINDING_FILE:?External operator-reviewed binding JSON file}

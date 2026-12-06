@@ -19,6 +19,8 @@ const PAGE_SIZE = 10;
 const statusStyles = {
   active: "bg-emerald-50 text-emerald-700",
   paused: "bg-slate-100 text-slate-700",
+  pause_unverified: "bg-slate-100 text-slate-700",
+  runtime_mismatch: "bg-amber-50 text-amber-700",
   waiting: "bg-blue-50 text-blue-700",
   delayed: "bg-amber-50 text-amber-700",
   degraded: "bg-rose-50 text-rose-700",
@@ -85,15 +87,15 @@ export default function AutomaticPredictiveMonitoring() {
     return () => controller.abort();
   }, [offset, refreshKey]);
 
-  async function toggleMonitoring() {
-    if (!status || saving || loading) return;
+  async function toggleMonitoring(resourceId = status?.resource_id, enabled = !status?.enabled) {
+    if (!status || !resourceId || saving || loading) return;
 
     setSaving(true);
     setConfigError("");
 
     try {
       await configureAutomaticMonitor({
-        enabled: !status.enabled,
+        enabled, resource_id: resourceId,
       });
     } catch (failure: unknown) {
       setConfigError(getPredictionError(
@@ -216,17 +218,27 @@ export default function AutomaticPredictiveMonitoring() {
               {saving
                 ? "Updating..."
                 : status.enabled
-                  ? "Pause monitoring"
+                  ? "Disable saved preference"
                   : "Enable monitoring"}
             </button>
 
             <p className="text-xs text-slate-500">
               {status.enabled
-                ? "Automatic monitoring is enabled."
-                : "Automatic monitoring is paused."}
+                ? "Saved preference: enabled. Worker availability and runtime identity determine execution."
+                : "Saved preference: disabled. Execution pause is unverified; an in-flight cycle may finish."}
             </p>
           </div>
 
+          {status.status === "runtime_mismatch" && <p>Retired or mismatched runtime. Disable its saved preference; an operator must select the current resource.</p>}
+          {!!status.retired_preferences?.length && <div className="space-y-2">
+            <p>Previous resources retain enabled preferences. These are not transferred to the current resource.</p>
+            {status.retired_preferences.map(resource => <div key={resource.resource_id}>
+              <p className="break-all">{resource.resource_name}</p>
+              <button disabled={saving || loading} onClick={() => void toggleMonitoring(resource.resource_id, false)}>
+                Disable old preference
+              </button>
+            </div>)}
+          </div>}
           {!status.scheduler_available && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
               The predictive scheduler is disabled in backend configuration.

@@ -125,6 +125,24 @@ def test_errors_are_generic(error, reason):
     assert "secret" not in result.model_dump_json()
 
 
+def test_provider_failure_reason_is_allowlisted():
+    async def fake(*args):
+        raise ProviderFailure("private provider payload with secret")
+    result = run(fake)
+    assert result.provider == "deterministic"
+    assert result.fallback_reason == "provider_unavailable"
+    assert "private provider" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("delay,expected", [(999999, 300), (-1, 1), ("secret", 60)])
+def test_provider_failure_cooldown_is_bounded(delay, expected):
+    async def fake(*args):
+        raise ProviderFailure("rate_limited", delay)
+    result = run(fake)
+    assert result.retry_after_seconds == expected
+    assert result.fallback_reason == "rate_limited"
+
+
 def test_deadline_cancels_and_releases_gate():
     cancelled = []
     async def fake(*args):
@@ -311,7 +329,7 @@ def test_secret_file_overrides_environment_without_disclosure(tmp_path):
     assert "file-only-test-key" not in config.model_dump_json()
 
 
-@pytest.mark.parametrize("raw", [b"", b" ", b"x" * 513, b"key with spaces", b"\xff"])
+@pytest.mark.parametrize("raw", [b"", b" ", b"x" * 513, b"key with spaces", b"\xff", b"key\x00value", b"key\x7fvalue"])
 def test_invalid_secret_file_clears_inline_key_and_falls_back(tmp_path, raw):
     secret = tmp_path / "gemini-key"
     secret.write_bytes(raw)

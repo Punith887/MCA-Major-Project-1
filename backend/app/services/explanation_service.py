@@ -196,13 +196,18 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
                 model = settings.local_explanation_model
             else:
                 generate = gemini if gemini is not None else generate_gemini
-                # Bounded operator prose is data only. Never send runbook steps,
-                # incident descriptions, outcomes, IDs or detected secret/address patterns.
+                # Never export operator prose: pattern-based redaction cannot prove
+                # that a title, symptom or cause contains no secrets or raw logs.
+                # Only fixed metric topics leave the server; full references stay
+                # in the owner-authorized response, not in the cloud prompt.
                 context = []
                 for article in (knowledge or {}).get("articles", [])[:5]:
-                    fields = {key: article[key][:400] for key in ("title", "symptoms", "causes")}
-                    if not _SENSITIVE_OUTPUT.search(json.dumps(fields)):
-                        context.append(fields)
+                    words = set(re.findall(r"[a-z_]+", " ".join(
+                        article[key][:400] for key in ("title", "symptoms", "causes")
+                    ).lower()))
+                    topics = sorted(words & {"cpu", "memory", "cpu_cores", "memory_bytes", "request_rate", "error_rate"})
+                    if topics:
+                        context.append({"metric_topics": topics})
                 raw = await generate(evidence, settings, knowledge=context) if context else await generate(evidence, settings)
                 model = settings.gemini_model
             content = _validate_content(raw, evidence, settings)
@@ -213,9 +218,12 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
     except (TimeoutError, httpx.TimeoutException):
         reason = "timeout"
     except ProviderFailure as exc:
-        reason = exc.reason
+        reason = exc.reason if exc.reason in {
+            "not_configured", "busy", "rate_limited", "invalid_response", "provider_unavailable",
+        } else "provider_unavailable"
         if reason == "rate_limited":
-            cooldown = exc.retry_after or settings.insight_rate_limit_cooldown_seconds
+            cooldown = (max(1, min(300, exc.retry_after))
+                        if type(exc.retry_after) is int else settings.insight_rate_limit_cooldown_seconds)
             retry = cooldown
     except (ValueError, TypeError):
         reason = "invalid_response"

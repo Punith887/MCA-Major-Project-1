@@ -44,11 +44,19 @@ export default function AutonomousOperationsPage() {
   }, []);
   useEffect(() => {
     setData(null); setConfirmed(null);
-    if (!project) return;
+    if (!project) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
     void loadOperations(project, controller.signal, offset).then(result => {
-      if (!controller.signal.aborted) setData(result);
+      if (!controller.signal.aborted) {
+        setData(result);
+        // Refresh can remove resolved evidence, archived articles or old resources.
+        // Never retain hidden selections and submit them under a new context.
+        setResource(current => result.context.resources.some(row => row.id === current) ? current : "");
+        setIncident(current => result.context.incidents.some(row => row.id === current && row.resource_id === resource && row.status !== "resolved") ? current : "");
+        setAlert(current => result.context.alerts.some(row => row.id === current && row.resource_id === resource) ? current : "");
+        setArticle(current => result.context.articles.some(row => row.id === current) ? current : "");
+      }
     }).catch(() => { if (!controller.signal.aborted) setError("Operations could not be loaded. Refresh to retry."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -69,7 +77,7 @@ export default function AutonomousOperationsPage() {
     stopInFlight.current = true; setStopping(true);
     try {
       await changeControl(project, data.control, true);
-      setNotice("Emergency stop recorded. In-flight and pending operations cancelled.");
+      setNotice("Emergency stop recorded. Remediation cancellation recorded; already-sent reads may finish. Stop any armed demonstration separately or await its expiry.");
     } catch { setError("Emergency stop was not confirmed. Refresh controls and retry."); }
     finally { stopInFlight.current = false; setStopping(false); setRefresh(n => n + 1); }
   }

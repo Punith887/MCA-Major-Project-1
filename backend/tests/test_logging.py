@@ -38,6 +38,32 @@ def test_redaction_nested_and_bounds():
     assert "long private value" not in redact('{"password": "long private value"}')
 
 
+def test_source_binding_file_reloads_and_never_falls_back(tmp_path):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.services.log_service import source_bindings
+    path = tmp_path / "bindings"
+    config = SimpleNamespace(log_source_resources_file=str(path), log_source_resources={"backend": uuid4()})
+    first, second = uuid4(), uuid4()
+    path.write_text(json.dumps({"backend": str(first)}))
+    assert source_bindings(config) == {"backend": first}
+    path.write_text(json.dumps({"backend": str(second)}))
+    assert source_bindings(config) == {"backend": second}
+    for invalid in ('{partial', '{"backend":"invalid"}', 'x' * 4097):
+        path.write_text(invalid)
+        with pytest.raises(HTTPException) as error:
+            source_bindings(config)
+        assert error.value.status_code == 503
+
+
+def test_redaction_api_keys_multiline_and_truncated_quoted_values():
+    assert redact({"api_key": "opaque-value", "apiKey": "another-value"}) == {
+        "api_key": "[REDACTED]", "apiKey": "[REDACTED]"}
+    for value in ('password="first private\nsecond private"',
+                  'token="first private ' + 'second private ' * 500):
+        assert "private" not in redact(value)
+
+
 def test_structured_requests_exceptions_and_context():
     stream = io.StringIO()
     logger = logging.Logger("test.events")
@@ -300,6 +326,46 @@ def test_loki_timeout_oversize_and_concurrency_bound():
     finally:
         QUERY_SLOTS.release()
         QUERY_SLOTS.release()
+
+
+def test_loki_rejects_compression_and_slow_drip(monkeypatch):
+    from app.services import log_service
+    now = datetime.now(timezone.utc)
+    class SlowBody(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b'{'
+            yield b'}'
+    clock = iter([0, 1, 6])
+    monkeypatch.setattr(log_service, "monotonic", lambda: next(clock))
+    reader = LokiReader("http://test", httpx.MockTransport(
+        lambda req: httpx.Response(200, stream=SlowBody())))
+    with pytest.raises(LogBackendUnavailable):
+        reader.search("minishop", now - timedelta(minutes=1), now)
+    monkeypatch.setattr(log_service, "monotonic", lambda: 0)
+    def compressed(request):
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, stream=SlowBody())
+    with pytest.raises(LogBackendUnavailable):
+        LokiReader("http://test", httpx.MockTransport(compressed)).search(
+            "minishop", now - timedelta(minutes=1), now)
+
+
+def test_log_writer_rejects_symlinks_and_hardlinks(tmp_path):
+    import os
+    from minishop.structured_logging import QuietRotatingHandler
+    if not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("Linux deployment filesystem protection")
+    target = tmp_path / "target"
+    target.write_text("unchanged")
+    link = tmp_path / "events.jsonl"
+    link.symlink_to(target)
+    with pytest.raises(OSError):
+        QuietRotatingHandler(link)
+    link.unlink()
+    os.link(target, link)
+    with pytest.raises(OSError):
+        QuietRotatingHandler(link)
+    assert target.read_text() == "unchanged"
 
 
 def test_disabled_search_and_incident_time_scope(client, log_setup, monkeypatch):

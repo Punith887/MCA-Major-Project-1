@@ -29,6 +29,8 @@ def test_real_postgres_worker_exclusion_and_restart(sessions):
     entered, release = Event(), Event()
     calls = []
     class Source:
+        def query_container_metrics(self):
+            return [{"service": "minishop", "container_id": identity}]
         def query_minishop_http(self):
             calls.append(1)
             entered.set()
