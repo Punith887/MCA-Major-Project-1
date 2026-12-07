@@ -294,5 +294,5 @@ def test_opt_in_unix_dispatch_preserves_public_listener_isolation(monkeypatch, d
         assert private.get("/demo/status").status_code == 401
         assert private.get("/demo/status", headers=client.headers).status_code == 200
     with TestClient(dispatcher, base_url="http://localhost:8010") as public:
-        assert public.post("/demo/activate", headers=client.headers).status_code == 404
+        assert public.post("/demo/activate", headers={**client.headers, "x-minishop-request": "1"}).status_code == 404
     assert run.listener_addresses(client.app)[-1] == ("127.0.0.1", 9110)
