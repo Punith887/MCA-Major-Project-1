@@ -28,6 +28,7 @@ async def lifespan(app):
     configure_server_logging("backend", settings.environment, settings.log_file)
     worker = None
     predictive_worker = None
+    ml_worker = None
 
     try:
         if settings.auto_detector_enabled:
@@ -42,6 +43,15 @@ async def lifespan(app):
                 ),
             )
             worker.start()
+            # Legacy Gemini deployments can mount a pre-Phase-10 Settings class.
+            if getattr(settings, "ml_monitor_enabled", False) and settings.ml_monitor_resource_id:
+                from app.services.automatic_ml import AutomaticML
+
+                ml_worker = AutomaticML(
+                    SessionLocal, lambda: PrometheusClient(settings.prometheus_url, timeout_seconds=2),
+                    settings,
+                )
+                ml_worker.start()
 
         if (
             settings.predictive_monitor_enabled
@@ -64,6 +74,8 @@ async def lifespan(app):
         yield
 
     finally:
+        if ml_worker is not None:
+            await asyncio.to_thread(ml_worker.stop)
         try:
             if predictive_worker is not None:
                 await asyncio.to_thread(predictive_worker.stop)

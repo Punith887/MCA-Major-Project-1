@@ -28,6 +28,8 @@ def persist_anomalies(
     user_id: UUID,
     resource: InfrastructureResource,
     observations: Sequence[ScoredObservation],
+    *,
+    cycle: AuditLog | None = None,
 ) -> tuple[list[Anomaly], int]:
     anomalous_observations = [item for item in observations if item.is_anomaly]
     created: list[Anomaly] = []
@@ -132,6 +134,10 @@ def persist_anomalies(
                 },
             )
         )
+        if cycle is not None:
+            cycle.details = {**cycle.details, "anomalies_created": len(created),
+                             "incidents_created": incidents_created}
+            db.add(cycle)
         db.commit()
 
         log_event(log, logging.INFO, "ML detection completed", action="anomaly_detection_completed",

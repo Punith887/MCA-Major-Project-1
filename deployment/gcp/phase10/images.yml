@@ -1,0 +1,5 @@
+services:
+  backend:
+    image: aiops-phase10-backend:09449d2174ff
+  frontend:
+    image: aiops-phase10-frontend:09449d2174ff

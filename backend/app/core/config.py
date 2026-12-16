@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,6 +17,11 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://localhost:9090"
     host_metrics_provider: Literal["windows-exporter", "node-exporter"] = "windows-exporter"
     auto_detector_enabled: bool = False
+    ml_monitor_enabled: bool = False
+    ml_monitor_resource_id: UUID | None = None
+    ml_monitor_interval_seconds: int = Field(default=300, ge=60, le=3600)
+    ml_monitor_cooldown_seconds: int = Field(default=900, ge=60, le=86400)
+    ml_monitor_memory_mib: int = Field(default=512, ge=256, le=1536)
     minishop_demo_enabled: bool = False
     minishop_demo_emergency_disabled: bool = False
     minishop_demo_resource_id: UUID | None = None
@@ -102,7 +108,7 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
-    @field_validator("predictive_monitor_resource_id", mode="before")
+    @field_validator("predictive_monitor_resource_id", "ml_monitor_resource_id", mode="before")
     @classmethod
     def optional_predictive_resource(cls, value):
         # Compose supplies an empty value while the optional scheduler is unbound.
@@ -112,7 +118,6 @@ class Settings(BaseSettings):
     def validate_secret(self) -> "Settings":
         if self.remediation_broker_token_file:
             # An explicit file is authoritative; never fall back to an inline token.
-            import re
             try:
                 with open(self.remediation_broker_token_file, "rb") as source:
                     raw = source.read(131)
@@ -129,12 +134,11 @@ class Settings(BaseSettings):
                 with open(self.gemini_api_key_file, "rb") as source:
                     raw = source.read(513)
                 key = raw.strip().decode("ascii")
-                if not 1 <= len(key) <= 512 or len(raw) > 512 or any(not (c.isalnum() or c in "_-") for c in key):
+                if len(raw) > 512 or not re.fullmatch(r"(?:AQ[.])?[A-Za-z0-9_-]+", key):
                     raise ValueError("Invalid key file")
                 self.gemini_api_key = SecretStr(key)
             except (OSError, ValueError, UnicodeError):
                 self.gemini_api_key = SecretStr("")
-        import re
         if not set(self.log_source_streams).issubset({"backend", "minishop"}) or any(
             not re.fullmatch(r"[a-f0-9]{32}", value) for value in self.log_source_streams.values()
         ):
