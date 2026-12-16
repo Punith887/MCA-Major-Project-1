@@ -1,0 +1,6 @@
+services:
+  backend:
+    environment:
+      INSIGHT_TIMEOUT_SECONDS: "15"
+    volumes:
+      - /opt/aiops-phase8b/config.py:/app/app/core/config.py:ro

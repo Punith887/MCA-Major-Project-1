@@ -1,0 +1,18 @@
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -123,13 +123,14 @@
+             except (OSError, ValueError, UnicodeError):
+                 self.remediation_broker_token = SecretStr("")
+         if self.gemini_api_key_file:
++            import re
+             # Operator-owned secret mount only; never a request-supplied path.
+             # Missing/invalid optional credentials preserve deterministic fallback.
+             try:
+                 with open(self.gemini_api_key_file, "rb") as source:
+                     raw = source.read(513)
+                 key = raw.strip().decode("ascii")
+-                if not 1 <= len(key) <= 512 or len(raw) > 512 or any(not (c.isalnum() or c in "_-") for c in key):
++                if not 1 <= len(key) <= 512 or len(raw) > 512 or not re.fullmatch(r"(?:AQ[.])?[A-Za-z0-9_-]+", key):
+                     raise ValueError("Invalid key file")
+                 self.gemini_api_key = SecretStr(key)
+             except (OSError, ValueError, UnicodeError):

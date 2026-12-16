@@ -1,0 +1,18 @@
+services:
+  backend:
+    environment:
+      PREDICTIVE_MONITOR_RESOURCE_ID: null
+      REMEDIATION_RESOURCE_ID: null
+      AUTO_DETECTOR_ENABLED: "false"
+      PREDICTIVE_MONITOR_ENABLED: "false"
+      INSIGHT_PROVIDER: deterministic
+      LOG_SEARCH_ENABLED: "false"
+      REMEDIATION_READONLY_ENABLED: "false"
+      REMEDIATION_EMERGENCY_DISABLED: "true"
+      MINISHOP_DEMO_ENABLED: "false"
+      MINISHOP_DEMO_EMERGENCY_DISABLED: "true"
+  minishop:
+    environment:
+      MINISHOP_DEMO_ENABLED: "false"
+      MINISHOP_DEMO_SOCKET_ENABLED: "false"
+      MINISHOP_CHECKOUT_DEMO_ENABLED: "false"

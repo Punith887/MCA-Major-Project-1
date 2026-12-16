@@ -1,0 +1,3 @@
+services:
+  docker-stats-broker:
+    cpus: 0.35
