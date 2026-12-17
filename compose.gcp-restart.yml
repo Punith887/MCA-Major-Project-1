@@ -1,0 +1,35 @@
+# Optional overlay after the read-only broker. Both switches default off.
+services:
+  backend:
+    environment:
+      REMEDIATION_RESTART_ENABLED: ${GCP_RESTART_ENABLED:-false}
+      REMEDIATION_RESTART_TOKEN_FILE: /run/secrets/restart_token
+    networks: [restart_private]
+    secrets: [restart_token]
+  restart-broker:
+    image: aiops-restart-broker:phase12
+    build:
+      context: .
+      dockerfile: monitoring/remediation-broker/Dockerfile
+    command: ["python", "restart.py"]
+    user: "10001:10001"
+    group_add: ["${RESTART_SOCKET_GID:?Set the socket group}"]
+    environment:
+      ALLOW_MINISHOP_RESTART: ${GCP_RESTART_ENABLED:-false}
+    networks: [restart_private]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 16
+    cpus: 0.15
+    secrets: [restart_token, remediation_binding]
+    volumes:
+      - /var/run/docker.sock:/run/restart/docker.sock:ro
+      - ${RESTART_STATE_DIR:?Private persistent directory}:/var/lib/restart
+      - ${RESTART_CONTROL_DIR:?Operator stop directory}:/run/restart-control:ro
+networks:
+  restart_private: {internal: true}
+secrets:
+  restart_token:
+    file: ${RESTART_TOKEN_FILE:?Dedicated token file}

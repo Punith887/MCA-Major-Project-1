@@ -7,10 +7,13 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import select, update
 
-from app.models import AuditLog, Project
+from app.models import AuditLog, Project, Incident, User
+from app.models.incident import IncidentSeverity, IncidentStatus
+from app.models.user import UserRole
+from app.services.recovery import recover
 from app.models.remediation import RemediationControl, RemediationExecution, RemediationProposal, RemediationResourceGuard
 from app.services.remediation_executor import BrokerExecutor, ExecutorFailure
-from app.services.remediation_policy import evaluate, utc
+from app.services.remediation_policy import evaluate, utc, restart_enabled, current_row
 
 
 def now():
@@ -118,10 +121,13 @@ def set_control(db, user, project_id, payload, settings):
             raise HTTPException(409, "Control version changed.")
     if payload.disabled:
         # Sticky cancellation: clearing the stop later cannot revive an in-flight request.
-        # Only read-only adapters exist; retain a deadline-sized cooldown before reuse.
+        # An accepted Docker operation cannot be recalled. Keep its effect unknown.
         running = list(db.execute(select(RemediationExecution, RemediationProposal).join(RemediationProposal).where(
             RemediationProposal.project_id == project_id, RemediationExecution.state == "RUNNING")).all())
         for execution, proposal in running:
+            if execution.mode == "restart":
+                finish(db, user, proposal, execution.id, "CANCELLED", {}, execution.health, settings, commit=False)
+                continue
             db.execute(update(RemediationExecution).where(RemediationExecution.id == execution.id,
                 RemediationExecution.state == "RUNNING").values(state="CANCELLED", finished_at=now(),
                 result={"code": "emergency_disabled", "infrastructure_changed": False}, health={"status": "not_verified"}))
@@ -147,23 +153,53 @@ def control_read(db, project_id, settings):
     row = db.get(RemediationControl, project_id, populate_existing=True)
     return {"disabled": bool(row and row.disabled), "version": row.version if row else 0,
         "effective_disabled": settings.remediation_emergency_disabled or bool(row and row.disabled),
-        "readonly_enabled": settings.remediation_readonly_enabled, "actual_restart_enabled": False}
+        "readonly_enabled": settings.remediation_readonly_enabled, "actual_restart_enabled": restart_enabled(settings) and not settings.remediation_emergency_disabled and not bool(row and row.disabled)}
 
 
-def finish(db, user, proposal, execution_id, state, result, health, settings):
+def lifecycle(db, user, proposal, execution_id, recovered):
+    incident = current_row(db, Incident, proposal.incident_id)
+    if not incident or incident.resource_id != proposal.resource_id or incident.project_id != proposal.project_id:
+        raise HTTPException(409, "Incident binding changed.")
+    previous = incident.status.value
+    if incident.status != IncidentStatus.RESOLVED:
+        if recovered and incident.status == IncidentStatus.OPEN:
+            incident.status = IncidentStatus.ACKNOWLEDGED
+            incident.acknowledged_by_id, incident.acknowledged_at = user.id, now()
+        elif not recovered:
+            incident.severity = IncidentSeverity.CRITICAL
+    # Service health alone does not resolve the original incident.
+    db.add(AuditLog(user_id=user.id, resource_type="incident", resource_id=str(incident.id),
+        action="recovery_verified" if recovered else "recovery_escalated",
+        details={"execution_id": str(execution_id), "previous_status": previous,
+                 "new_status": incident.status.value, "review_required": True}))
+
+
+def finish(db, user, proposal, execution_id, state, result, health, settings, *, commit=True):
     control = interlock(db, proposal.project_id, settings, allow_disabled=True)
     if control.disabled or settings.remediation_emergency_disabled:
         state, result = "CANCELLED", {"code": "emergency_disabled", "infrastructure_changed": False}
+    record = db.get(RemediationExecution, execution_id, populate_existing=True)
+    restart = record.mode == "restart"
+    if restart:
+        if state == "SUCCEEDED" and (not health.get("recovery_claimed") or now() >= utc(record.deadline_at)):
+            state, result = "FAILED", {"code": "verification_expired"}
+        if state != "SUCCEEDED":
+            health = {**record.health, "status": "not_verified", "recovery_claimed": False}
+            result = {**result, "infrastructure_changed": True if health.get("started_at") else None,
+                      "review_required": True}
     changed = db.execute(update(RemediationExecution).where(RemediationExecution.id == execution_id,
         RemediationExecution.state == "RUNNING").values(state=state, finished_at=now(), result=result, health=health))
     if changed.rowcount:
+        if restart:
+            lifecycle(db, user, proposal, execution_id, state == "SUCCEEDED")
         db.execute(update(RemediationProposal).where(RemediationProposal.id == proposal.id,
             RemediationProposal.state == "RUNNING").values(state=state, version=RemediationProposal.version + 1))
         db.execute(update(RemediationResourceGuard).where(RemediationResourceGuard.resource_id == proposal.resource_id,
             RemediationResourceGuard.active_execution_id == execution_id).values(active_execution_id=None,
             cooldown_until=now() + timedelta(seconds=settings.remediation_cooldown_seconds)))
         audit(db, user, "remediation_finished", proposal.id, {"execution_id": str(execution_id), "state": state, **result})
-    db.commit()
+    if commit:
+        db.commit()
     return db.get(RemediationExecution, execution_id, populate_existing=True)
 
 
@@ -196,8 +232,11 @@ async def execute(db, user, proposal_id, payload, settings, *, executor=None):
     if changed.rowcount != 1:
         raise HTTPException(409, "Only a current approved proposal can execute.")
     start, execution_id = now(), uuid4()
-    deadline = start + timedelta(seconds=settings.remediation_timeout_seconds)
+    restart = proposal.action == "minishop_restart" and not payload.dry_run
+    deadline = start + timedelta(seconds=settings.recovery_timeout_seconds if restart else settings.remediation_timeout_seconds)
     mode = "dry_run" if payload.dry_run else "preparation" if proposal.action == "minishop_restart_prepare" else "read_only"
+    if restart:
+        mode = "restart"
     execution = RemediationExecution(id=execution_id, proposal_id=proposal_id, requested_by_id=user.id,
         request_key=payload.request_key, state="RUNNING", mode=mode, started_at=start, deadline_at=deadline)
     db.add(execution)
@@ -213,7 +252,31 @@ async def execute(db, user, proposal_id, payload, settings, *, executor=None):
     health = {"status": "not_verified"}
     state, result = "SUCCEEDED", {"code": "dry_run_validated", "infrastructure_changed": False}
     try:
-        if not payload.dry_run:
+        if restart:
+            def gate(evidence=None):
+                interlock(db, proposal.project_id, settings)
+                row = db.get(RemediationExecution, execution_id, populate_existing=True)
+                active = owned_proposal(db, user, proposal_id)
+                operator = db.get(User, user.id, populate_existing=True)
+                if (row.state != "RUNNING" or active.state != "RUNNING" or not operator.is_active
+                        or active.decided_by_id != user.id or operator.role not in (UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)
+                        or now() >= deadline):
+                    raise ExecutorFailure("authorization_or_deadline_changed")
+                validate_current(db, active, settings)
+                if evidence is not None:
+                    if not row.health:
+                        audit(db, user, "remediation_runtime_rebound", proposal_id,
+                              {"execution_id": str(execution_id), "started_at": evidence["started_at"]})
+                    row.health = {**evidence, "samples": list(evidence["samples"])}
+                    row.result = {"code": "verifying_recovery", "infrastructure_changed": True}
+                db.commit()
+
+            async with asyncio.timeout(settings.recovery_timeout_seconds):
+                gate()
+                health = await recover(executor or BrokerExecutor(settings), proposal, execution_id,
+                                       settings, gate, gate)
+                result = {"code": "recovery_verified", "infrastructure_changed": True, "review_required": True}
+        elif not payload.dry_run:
             async with asyncio.timeout(settings.remediation_timeout_seconds):
                 adapter = executor or BrokerExecutor(settings)
                 # Recheck the durable stop switch immediately before broker I/O.
@@ -256,4 +319,6 @@ async def execute(db, user, proposal_id, payload, settings, *, executor=None):
     except Exception:
         db.rollback()
         state, result = "FAILED", {"code": "executor_unavailable", "infrastructure_changed": False}
+    if restart:
+        db.rollback()
     return finish(db, user, proposal, execution_id, state, result, health, settings)

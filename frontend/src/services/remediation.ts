@@ -1,6 +1,6 @@
 import { api } from "./api";
 export type OperationState = "PENDING" | "APPROVED" | "REJECTED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
-export type OperationAction = "health_check" | "resource_diagnostics" | "minishop_restart_prepare";
+export type OperationAction = "health_check" | "resource_diagnostics" | "minishop_restart_prepare" | "minishop_restart";
 export interface Proposal {
   id: string; project_id: string; resource_id: string; incident_id: string | null;
   predictive_alert_id: string | null; knowledge_article_id: string | null;
@@ -10,12 +10,12 @@ export interface Proposal {
   decision_reason: string | null; created_at: string; expires_at: string;
 }
 export interface Execution {
-  id: string; proposal_id: string; state: OperationState; mode: "dry_run" | "read_only" | "preparation";
+  id: string; proposal_id: string; state: OperationState; mode: "dry_run" | "read_only" | "preparation" | "restart";
   started_at: string; deadline_at: string; finished_at: string | null;
-  result: { code?: string; infrastructure_changed?: boolean };
-  health: { status?: string; after?: { observed_at: string; healthy: boolean; running: boolean } };
+  result: { code?: string; infrastructure_changed?: boolean | null };
+  health: { status?: string; recovery_claimed?: boolean; samples?: { sample_time: number }[]; after?: { observed_at: string; healthy: boolean; running: boolean } };
 }
-export interface Control { disabled: boolean; effective_disabled: boolean; version: number; readonly_enabled: boolean; actual_restart_enabled: false }
+export interface Control { disabled: boolean; effective_disabled: boolean; version: number; readonly_enabled: boolean; actual_restart_enabled: boolean }
 export interface Context {
   resources: { id: string; name: string }[];
   incidents: { id: string; resource_id: string | null; title: string; status: string }[];
@@ -36,7 +36,7 @@ export const propose = async (payload: ProposalInput) => (await api.post<Proposa
 export const decide = async (proposal: Proposal, decision: "approve" | "reject" | "cancel", reason: string) =>
   (await api.post(`/remediation/proposals/${proposal.id}/decision`, { decision, reason, expected_version: proposal.version })).data;
 export const execute = async (proposal: Proposal, dry_run: boolean, request_key: string) =>
-  (await api.post<Execution>(`/remediation/proposals/${proposal.id}/execute`, { dry_run, request_key, expected_version: proposal.version }, { timeout: 35_000 })).data;
+  (await api.post<Execution>(`/remediation/proposals/${proposal.id}/execute`, { dry_run, request_key, expected_version: proposal.version }, { timeout: proposal.action === "minishop_restart" ? 195_000 : 35_000 })).data;
 export const changeControl = async (projectId: string, control: Control, disabled: boolean) =>
   (await api.post(`/remediation/projects/${projectId}/control`, { disabled, expected_version: control.version })).data;
 export const reconcile = async (projectId: string) => (await api.post(`/remediation/projects/${projectId}/reconcile`)).data;

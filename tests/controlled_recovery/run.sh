@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $PWD =~ ^/tmp/phase12-[a-f0-9]{12}$ ]]
+net=${PWD##*/}
+test ! -e active
+umask 077
+ids=()
+d=(sudo docker)
+"${d[@]}" network create --internal "$net" >/dev/null
+cleanup(){
+  if [[ -f active ]]; then unlink active; fi
+  for id in "${ids[@]}"; do "${d[@]}" rm -fv "$id" >/dev/null; done
+  "${d[@]}" network rm "$net" >/dev/null
+}
+trap cleanup EXIT
+base=(sudo docker run --network "$net" --pull never --pids-limit 96 --cap-drop ALL --security-opt no-new-privileges --read-only)
+image=aiops-phase11-backend:ea6c68b
+front=aiops-phase11-frontend:ea6c68b
+b=(); f=()
+for p in backend/app/*/*.py backend/alembic/versions/*.py; do b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
+for p in frontend/src/*/*; do f+=(-v "$PWD/$p:/app/${p#frontend/}:ro"); done
+client=("${base[@]}" --rm --memory 512m --memory-swap 512m --cpus 1 --tmpfs /tmp:rw,size=64m,mode=1777)
+py=("${client[@]}" "${b[@]}" -e ENVIRONMENT=test -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app:/checks
+    -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 --entrypoint sh)
+if [[ ${1:-all} != live ]]; then
+ "${py[@]}" -v "$PWD/backend/tests:/checks:ro" "$image" -ec 'python -m pytest -q --tb=short -p no:cacheprovider /checks/test_recovery.py /checks/test_remediation.py; cat /sys/fs/cgroup/memory.peak'
+ "${client[@]}" "${f[@]}" --tmpfs /app/node_modules/.vite:rw,size=16m,mode=1777 --tmpfs /app/node_modules/.vite-temp:rw,size=16m,mode=1777 --entrypoint sh "$front" -ec 'node_modules/.bin/vitest run src/tests/AutonomousOperationsPage.test.tsx --maxWorkers=1 --minWorkers=1; cat /sys/fs/cgroup/memory.peak'
+fi
+[[ ${1:-all} != tests ]] || exit 0
+mkdir control socket fixtures
+touch active control/STOP
+openssl rand -hex 32 >fixtures/key
+rid=$(cat /proc/sys/kernel/random/uuid)
+project=$(cat /proc/sys/kernel/random/uuid)
+shop=$("${base[@]}" -d --network-alias minishop --memory 192m --cpus .4 --tmpfs /tmp:rw,size=8m,mode=1777 \
+ --label "com.docker.compose.project=$net" --label com.docker.compose.service=minishop \
+ -e MINISHOP_DEMO_ENABLED=false -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
+ids+=("$shop")
+jq -n --arg r "$rid" --arg p "$project" --arg id "$shop" --arg n "$net" '{service:"minishop",compose_project:$n,runtime_id:$id,project_id:$p,resource_id:$r}' >fixtures/binding
+cat >prom.yml <<'EOF'
+global:
+  scrape_interval: 3s
+  scrape_timeout: 2s
+scrape_configs:
+  - job_name: minishop
+    static_configs:
+      - targets: ["minishop:9100"]
+EOF
+chmod 644 prom.yml fixtures/binding
+sudo chown 10001:10001 fixtures/key
+chmod 755 tests tests/controlled_recovery monitoring monitoring/remediation-broker monitoring/docker-stats
+chmod 755 fixtures socket
+chmod 755 control
+sudo chown 10001:10001 control
+prom=$("${base[@]}" -d --network-alias prometheus --memory 256m --cpus .35 --tmpfs /prometheus:rw,size=64m,uid=65534,gid=65534 -v "$PWD/prom.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.5.0)
+ids+=("$prom")
+pg=$(sudo docker run -d --network "$net" --pull never --network-alias db --memory 256m --cpus .5 --tmpfs /var/lib/postgresql/data:rw,size=96m -e POSTGRES_USER=test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.5-alpine3.21)
+ids+=("$pg")
+for i in {1..30}; do if sudo docker exec "$pg" pg_isready -h 127.0.0.1 -U test >/dev/null; then break; fi; sleep 1; done
+py+=(-e DATABASE_URL=postgresql+psycopg://test@db/test)
+"${py[@]}" "$image" -ec 'alembic upgrade head; alembic current' 2>migration.log
+sudo env PYTHONPATH="$PWD/monitoring/docker-stats" timeout 200 python3 -B tests/controlled_recovery/relay.py "$shop" "$net" >relay.log 2>&1 &
+for i in {1..10}; do if [[ -S socket/docker.sock ]]; then break; fi; sleep 1; done
+test -S socket/docker.sock
+broker=$("${base[@]}" -d --network-alias restart-broker --memory 64m --cpus .2 --user 10001:10001 \
+ --tmpfs /var/lib/restart:rw,size=4m,uid=10001,gid=10001 -v "$PWD/socket:/run/restart:ro" \
+ -v "$PWD/fixtures/key:/run/secrets/restart_token:ro" -v "$PWD/fixtures/binding:/run/secrets/remediation_binding:ro" \
+ -v "$PWD/control:/run/restart-control:ro" -v "$PWD/monitoring/remediation-broker:/broker:ro" \
+ -e PYTHONPATH=/transport -v "$PWD/monitoring/docker-stats:/transport:ro" -e ALLOW_MINISHOP_RESTART=true \
+ -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python "$image" /broker/restart.py)
+ids+=("$broker")
+sleep 2
+sudo docker logs "$broker"
+"${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "$PWD/control:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
+ -e PROMETHEUS_URL=http://prometheus:9090 -e REMEDIATION_READONLY_ENABLED=true -e REMEDIATION_RESTART_ENABLED=true \
+ -e REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key -e REMEDIATION_RESOURCE_ID="$rid" -e REMEDIATION_RUNTIME_ID="$shop" \
+ "$image" -ec 'python -u /exercise/exercise.py; cat /sys/fs/cgroup/memory.peak'
+cat relay.log
+grep -qx 'isolated restart status 204' relay.log
+for id in "$broker" "$shop"; do sudo docker exec "$id" cat /sys/fs/cgroup/memory.peak; done

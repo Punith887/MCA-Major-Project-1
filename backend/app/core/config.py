@@ -26,7 +26,10 @@ class Settings(BaseSettings):
     minishop_demo_emergency_disabled: bool = False
     minishop_demo_resource_id: UUID | None = None
     minishop_demo_secret_file: str = ""
-    # These enable read-only broker requests only; no state-changing adapter is installed.
+    remediation_restart_enabled: bool = False
+    remediation_restart_token_file: str = ""
+    remediation_restart_token: SecretStr = Field(default=SecretStr(""), repr=False)
+    recovery_timeout_seconds: int = Field(default=120, ge=45, le=180)
     remediation_readonly_enabled: bool = False
     remediation_emergency_disabled: bool = False
     remediation_resource_id: UUID | None = None
@@ -116,6 +119,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_secret(self) -> "Settings":
+        if self.remediation_restart_token_file:
+            try:
+                with open(self.remediation_restart_token_file, "rb") as source:
+                    raw = source.read(131)
+                token = raw.rstrip(b"\r\n")
+                if len(raw) > 130 or not re.fullmatch(rb"[A-Za-z0-9_-]{43,128}", token):
+                    raise ValueError()
+                self.remediation_restart_token = SecretStr(token.decode("ascii"))
+            except (OSError, ValueError):
+                self.remediation_restart_token = SecretStr("")
         if self.remediation_broker_token_file:
             # An explicit file is authoritative; never fall back to an inline token.
             try:

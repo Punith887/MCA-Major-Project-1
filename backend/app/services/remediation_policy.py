@@ -20,8 +20,17 @@ def current_row(db, model, identity):
                      .execution_options(populate_existing=True))
 
 
+def restart_enabled(settings):
+    token = settings.remediation_restart_token.get_secret_value()
+    return bool(settings.remediation_restart_enabled and settings.remediation_readonly_enabled
+                and re.fullmatch(r"[A-Za-z0-9_-]{43,128}", token)
+                and token != settings.remediation_broker_token.get_secret_value())
+
+
 def evaluate(db, proposal, settings):
-    if proposal.action not in {"health_check", "resource_diagnostics", "minishop_restart_prepare"}:
+    if proposal.action == "minishop_restart" and (not restart_enabled(settings) or not proposal.incident_id):
+        raise HTTPException(409, "Restart requires explicit enablement and current incident evidence.")
+    if proposal.action not in {"health_check", "resource_diagnostics", "minishop_restart_prepare", "minishop_restart"}:
         raise HTTPException(422, "Action is not allowlisted.")
     resource = current_row(db, InfrastructureResource, proposal.resource_id)
     if resource is None or resource.project_id != proposal.project_id:
@@ -58,5 +67,5 @@ def evaluate(db, proposal, settings):
                                   "untrusted": True}
     return runtime, evidence, {"allowed": True, "policy_version": "minishop-v1",
         "checks": ["owned_project", "pinned_minishop_identity", "current_resource_evidence", "allowlisted_action"],
-        "actual_restart_enabled": False, "knowledge_is_executable": False,
+        "actual_restart_enabled": restart_enabled(settings), "knowledge_is_executable": False,
         "cooldown_seconds": settings.remediation_cooldown_seconds}

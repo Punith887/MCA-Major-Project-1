@@ -179,8 +179,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.request.settimeout(1)
         super().setup()
         self.rfile = BoundedReader(self.rfile)
-        self.deadline = time.monotonic() + REQUEST_SECONDS
-        self.deadline_timer = threading.Timer(REQUEST_SECONDS, shutdown, args=(self.request,))
+        seconds = getattr(self.server.policy, "request_seconds", REQUEST_SECONDS)
+        self.deadline = time.monotonic() + seconds
+        self.deadline_timer = threading.Timer(seconds, shutdown, args=(self.request,))
         self.deadline_timer.daemon = True
         self.deadline_timer.start()
 

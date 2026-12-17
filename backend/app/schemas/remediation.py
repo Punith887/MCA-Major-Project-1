@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-Action = Literal["health_check", "resource_diagnostics", "minishop_restart_prepare"]
+Action = Literal["health_check", "resource_diagnostics", "minishop_restart_prepare", "minishop_restart"]
 State = Literal["PENDING", "APPROVED", "REJECTED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
 
 
@@ -67,7 +67,7 @@ class ExecutionRead(Strict):
     id: UUID
     proposal_id: UUID
     state: State
-    mode: Literal["dry_run", "read_only", "preparation"]
+    mode: Literal["dry_run", "read_only", "preparation", "restart"]
     started_at: datetime
     deadline_at: datetime
     finished_at: datetime | None

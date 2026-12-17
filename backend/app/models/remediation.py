@@ -9,7 +9,7 @@ from sqlalchemy.types import Uuid
 from app.database.base import Base
 
 STATES = "'PENDING','APPROVED','REJECTED','RUNNING','SUCCEEDED','FAILED','CANCELLED'"
-ACTIONS = "'health_check','resource_diagnostics','minishop_restart_prepare'"
+ACTIONS = "'health_check','resource_diagnostics','minishop_restart_prepare','minishop_restart'"
 
 
 class RemediationProposal(Base):
@@ -46,7 +46,7 @@ class RemediationExecution(Base):
     __table_args__ = (
         UniqueConstraint("proposal_id", name="uq_remediation_execution_proposal"),
         CheckConstraint("state IN ('RUNNING','SUCCEEDED','FAILED','CANCELLED')", name="ck_execution_state"),
-        CheckConstraint("mode IN ('dry_run','read_only','preparation')", name="ck_execution_mode"),
+        CheckConstraint("mode IN ('dry_run','read_only','preparation','restart')", name="ck_execution_mode"),
     )
     id: Mapped[UUID] = mapped_column(Uuid(), primary_key=True, default=uuid4)
     proposal_id: Mapped[UUID] = mapped_column(ForeignKey("remediation_proposals.id", ondelete="RESTRICT"))

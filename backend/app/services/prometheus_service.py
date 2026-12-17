@@ -1,4 +1,4 @@
-﻿from collections import defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
@@ -48,6 +48,14 @@ class PrometheusClient:
         self._client.close()
 
     def query_minishop_http(self) -> dict[str, object]:
+        sample = self.query_minishop_scrape()
+        try:
+            shop = next(item for item in self.query_container_metrics() if item["service"] == "minishop")
+            return {**sample, "container_id": shop["container_id"]}
+        except (KeyError, StopIteration) as exc:
+            raise PrometheusError("MiniShop identity unavailable.") from exc
+
+    def query_minishop_scrape(self) -> dict[str, object]:
         """One scrape's counter and process identity; never turn missing data into zero."""
         now = time.time()
         selectors = {
@@ -70,10 +78,8 @@ class PrometheusClient:
                 stamps.append(stamp)
             if len(set(stamps)) != 1 or values["up"] != 1 or not values["counter"].is_integer() or not 0 < values["process_start"] <= stamps[0]:
                 raise ValueError("Inconsistent HTTP scrape")
-            samples = self.query_container_metrics()
-            shop = next(item for item in samples if item["service"] == "minishop")
             return {"counter": int(values["counter"]), "process_start": values["process_start"],
-                    "sample_time": stamps[0], "container_id": shop["container_id"]}
+                    "sample_time": stamps[0]}
         except (KeyError, IndexError, TypeError, ValueError, StopIteration) as exc:
             raise PrometheusError("Fresh coherent MiniShop HTTP telemetry unavailable.") from exc
 

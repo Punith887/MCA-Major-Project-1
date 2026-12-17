@@ -1,11 +1,10 @@
 """Fixed broker protocol. No shell, Docker SDK/socket, model input or arbitrary URL.
 
-Future broker restart contract: authenticate the caller, verify pinned project/resource
-and full runtime ID against broker-owned inventory and Compose labels; enforce a
-durable single-use execution UUID, deadline, cooldown and emergency interlock; never
-accept commands or container names. No restart transport is installed in this release.
+Restart uses a separate credential and fixed broker endpoint.
 """
 import json
+import time
+import re
 from datetime import datetime, timezone
 from typing import Literal, Protocol
 from uuid import UUID
@@ -34,7 +33,7 @@ class HealthSnapshot(BaseModel):
 
 class RestrictedExecutor(Protocol):
     async def inspect(self, resource_id: UUID, runtime_id: str, *, diagnostics: bool = False) -> dict: ...
-    async def restart(self, resource_id: UUID, runtime_id: str, execution_id: UUID) -> None: ...
+    async def restart(self, resource_id: UUID, runtime_id: str, execution_id: UUID, *, project_id: UUID) -> float: ...
 
 
 class BrokerExecutor:
@@ -77,6 +76,41 @@ class BrokerExecutor:
         except (ValueError, TypeError):
             raise ExecutorFailure("invalid_broker_response") from None
 
-    async def restart(self, resource_id, runtime_id, execution_id):
-        # Deliberately no enabling config, HTTP POST, subprocess, or Docker access.
-        raise ExecutorFailure("actual_restart_disabled")
+    async def _restart_request(self, runtime_id, path, execution_id=None):
+        from app.services.remediation_policy import restart_enabled
+
+        s = self.settings
+        if s.remediation_emergency_disabled or not restart_enabled(s):
+            raise ExecutorFailure("actual_restart_disabled")
+        if runtime_id != s.remediation_runtime_id or not re.fullmatch("[a-f0-9]{64}", runtime_id):
+            raise ExecutorFailure("identity_mismatch")
+        headers = {"Authorization": "Bearer " + s.remediation_restart_token.get_secret_value(),
+                   "Accept-Encoding": "identity"}
+        async with httpx.AsyncClient(timeout=19, trust_env=False, transport=self.transport) as client:
+            async with client.stream("POST" if execution_id else "GET",
+                    "http://restart-broker:8100/v1/minishop/" + path, headers=headers) as response:
+                if response.status_code != 200:
+                    raise ExecutorFailure("restart_unconfirmed")
+                body = bytearray()
+                async for chunk in response.aiter_raw():
+                    body.extend(chunk)
+                    if len(body) > 1024:
+                        raise ExecutorFailure("invalid_broker_response")
+        data = json.loads(body)
+        stamp = data.get("started_at")
+        if (data.get("runtime_id") != runtime_id or type(stamp) not in (float, int)
+                or not 0 < stamp <= time.time()
+                or execution_id and data.get("execution_id") != str(execution_id)):
+            raise ExecutorFailure("identity_mismatch")
+        return stamp
+
+    async def identity(self, runtime_id):
+        return await self._restart_request(runtime_id, "identity")
+
+    async def restart(self, resource_id, runtime_id, execution_id, *, project_id=None):
+        if not self.settings.remediation_restart_enabled:
+            raise ExecutorFailure("actual_restart_disabled")
+        if resource_id != self.settings.remediation_resource_id or not isinstance(project_id, UUID):
+            raise ExecutorFailure("identity_mismatch")
+        path = f"restart/{project_id}/{resource_id}/{runtime_id}/{UUID(str(execution_id))}/{int(time.time())+15}"
+        return await self._restart_request(runtime_id, path, execution_id)

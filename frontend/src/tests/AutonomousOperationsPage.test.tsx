@@ -19,7 +19,7 @@ const proposal: operations.Proposal = {
 };
 function result(state: operations.OperationState = "PENDING") {
   return { proposals: [{ ...proposal, state }], executions: [] as operations.Execution[],
-    control: { disabled: false, effective_disabled: false, version: 1, readonly_enabled: false, actual_restart_enabled: false as const },
+    control: { disabled: false, effective_disabled: false, version: 1, readonly_enabled: false, actual_restart_enabled: false },
     context: { resources: [{ id: "resource-1", name: "minishop:runtime" }], incidents: [{ id: "incident-1", resource_id: "resource-1", title: "CPU saturation", status: "open" }], alerts: [], articles: [{ id: "article-1", title: "CPU guide" }] } };
 }
 function mount() { return render(<MemoryRouter><AutonomousOperationsPage /></MemoryRouter>); }
@@ -33,6 +33,19 @@ beforeEach(() => {
   vi.mocked(operations.changeControl).mockResolvedValue({});
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.resetAllMocks(); });
+
+it("requires a separate confirmation for an approved actual restart", async () => {
+  const data = result("APPROVED");
+  data.proposals[0].action = "minishop_restart";
+  data.control.actual_restart_enabled = data.control.readonly_enabled = true;
+  vi.mocked(operations.loadOperations).mockResolvedValue(data);
+  mount(); await review();
+  const button = screen.getByRole("button", { name: "Restart MiniShop now" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "RESTART" } });
+  fireEvent.click(button);
+  expect(operations.execute).toHaveBeenCalledWith(data.proposals[0], false, expect.any(String));
+});
 
 it("shows evidence and requires explicit review and reason before approval without executing", async () => {
   mount();
