@@ -25,7 +25,7 @@ function strings(value: unknown): value is string[] {
 }
 
 function relatedKnowledge(value: unknown): value is NonNullable<IncidentInsight["knowledge"]> {
-  if (!record(value) || value.untrusted !== true || value.method !== "lexical_overlap_recent_200"
+  if (!record(value) || value.untrusted !== true || (value.method !== "lexical_overlap_recent_200" && value.method !== "concept_lexical_recent_200")
     || typeof value.notice !== "string" || !Array.isArray(value.articles) || value.articles.length > 5
     || !Array.isArray(value.similar_incidents) || value.similar_incidents.length > 5) return false;
   const articlesValid = value.articles.every((article) => record(article)
@@ -37,6 +37,7 @@ function relatedKnowledge(value: unknown): value is NonNullable<IncidentInsight[
     && (article.verification === "operator_attested" || article.verification === "not_recorded"));
   const incidentsValid = value.similar_incidents.every((incident) => record(incident)
     && typeof incident.incident_id === "string" && typeof incident.title === "string"
+    && (incident.same_http_signal === undefined || typeof incident.same_http_signal === "boolean")
     && typeof incident.status === "string" && typeof incident.detected_at === "string"
     && (incident.resolved_at === null || typeof incident.resolved_at === "string")
     && typeof incident.score === "number" && Number.isFinite(incident.score) && incident.score >= 0 && incident.score <= 1);

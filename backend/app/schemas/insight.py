@@ -43,6 +43,7 @@ class KnowledgeMatch(StrictModel):
 
 
 class HistoricalMatch(StrictModel):
+    same_http_signal: bool = False
     incident_id: str
     title: str
     status: str
@@ -54,7 +55,7 @@ class HistoricalMatch(StrictModel):
 class RelatedKnowledge(StrictModel):
     articles: list[KnowledgeMatch] = Field(max_length=5)
     similar_incidents: list[HistoricalMatch] = Field(max_length=5)
-    method: Literal["lexical_overlap_recent_200"]
+    method: Literal["concept_lexical_recent_200"]
     untrusted: Literal[True]
     notice: str
 

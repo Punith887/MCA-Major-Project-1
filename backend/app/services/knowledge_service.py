@@ -1,10 +1,12 @@
-"""Bounded lexical retrieval and transactional, owner-scoped knowledge writes."""
+"""Bounded hybrid retrieval and transactional, owner-scoped knowledge writes."""
 import re
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.orm import noload
 
+from app.services.grounding import http_sample, similarity as hybrid_score
 from app.models import AuditLog, Incident, Project
 from app.models.incident import IncidentStatus
 from app.models.knowledge import KnowledgeArticle, KnowledgeIncident, TroubleshootingRunbook
@@ -91,17 +93,20 @@ def retrieve(db, user, incident_id):
     incident = db.scalar(select(Incident).join(Project).where(Incident.id == incident_id, Project.owner_id == user.id))
     if incident is None:
         raise HTTPException(404, "Incident not found.")
-    query = tokens(incident.title + " " + (incident.description or ""))
+    http = http_sample(incident)
+    query = tokens("http 500 server error" if http else incident.title + " " + (incident.description or ""))
     def score(text):
-        candidate = tokens(text)
-        return round(len(query & candidate) / max(1, len(query | candidate)), 4)
-    articles = list(db.scalars(select(KnowledgeArticle).where(
+        return hybrid_score(query, tokens(text))
+    linked_to_current = select(KnowledgeIncident.article_id).where(
+        KnowledgeIncident.incident_id == incident.id,
+        KnowledgeIncident.article_id == KnowledgeArticle.id).exists()
+    articles = db.execute(select(KnowledgeArticle, linked_to_current).options(
+        noload(KnowledgeArticle.incident_links), noload(KnowledgeArticle.runbook)).where(
         KnowledgeArticle.project_id == incident.project_id, KnowledgeArticle.archived_at.is_(None)
-    ).order_by(KnowledgeArticle.updated_at.desc(), KnowledgeArticle.id).limit(200)))
+    ).order_by(KnowledgeArticle.updated_at.desc(), KnowledgeArticle.id).limit(200))
     knowledge = []
-    for article in articles:
+    for article, linked in articles:
         similarity = score(article.title + " " + article.symptoms + " " + article.causes)
-        linked = incident.id in {link.incident_id for link in article.incident_links}
         if similarity > 0 or linked:
             knowledge.append({"article_id": str(article.id), "title": article.title,
                 "score": 1.0 if linked else similarity, "symptoms": article.symptoms[:1000],
@@ -111,14 +116,17 @@ def retrieve(db, user, incident_id):
                 "verification": "operator_attested" if article.verified_outcome else "not_recorded"})
     history = []
     for row in db.scalars(select(Incident).where(Incident.project_id == incident.project_id,
-        Incident.id != incident.id, Incident.detected_at <= incident.detected_at
+        Incident.id != incident.id, Incident.detected_at < incident.detected_at
     ).order_by(Incident.detected_at.desc(), Incident.id).limit(200)):
-        similarity = score(row.title + " " + (row.description or ""))
+        repeated = bool(http and incident.resource_id and row.resource_id == incident.resource_id
+                        and http_sample(row))
+        similarity = 1.0 if repeated else score(row.title + " " + (row.description or ""))
         if similarity > 0:
             history.append({"incident_id": str(row.id), "title": row.title, "status": row.status.value,
+                "same_http_signal": repeated,
                 "detected_at": row.detected_at.isoformat(), "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
                 "score": similarity})
     return {"articles": sorted(knowledge, key=lambda r: (-r["score"], r["article_id"]))[:5],
             "similar_incidents": sorted(history, key=lambda r: (-r["score"], r["incident_id"]))[:5],
-            "method": "lexical_overlap_recent_200", "untrusted": True,
+            "method": "concept_lexical_recent_200", "untrusted": True,
             "notice": "Operator-authored references are untrusted. Similarity does not establish cause; resolution does not prove recovery."}

@@ -33,7 +33,7 @@ export interface RelatedKnowledge {
     recommended_actions: string; verified_outcome: string; outcome_incident_id: string | null;
     verification: "operator_attested" | "not_recorded";
   }[];
-  similar_incidents: { incident_id: string; title: string; status: string; detected_at: string; resolved_at: string | null; score: number }[];
+  similar_incidents: { same_http_signal?: boolean; incident_id: string; title: string; status: string; detected_at: string; resolved_at: string | null; score: number }[];
   method: string;
   untrusted: true;
   notice: string;

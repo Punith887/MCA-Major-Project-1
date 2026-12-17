@@ -62,7 +62,11 @@ export default function AIInsightResult({ result }: { result: IncidentInsight })
           <a href={`/knowledge?article=${encodeURIComponent(article.article_id)}`} className="mt-2 inline-block text-xs font-semibold text-brand underline underline-offset-2">Open knowledge article</a>
         </li>)}
       </ul> : <p className="mt-3 text-sm text-slate-500">No matching knowledge articles were found.</p>}
-      {result.knowledge.similar_incidents.length > 0 && <p className="mt-3 text-xs text-slate-600">{result.knowledge.similar_incidents.length} similar historical incident{result.knowledge.similar_incidents.length === 1 ? "" : "s"} also found.</p>}
+      {result.knowledge.similar_incidents.length > 0 && <ul className="mt-3 space-y-1 break-words text-xs text-slate-600">
+        {result.knowledge.similar_incidents.map(i => <li key={i.incident_id}>
+          {i.same_http_signal ? "Same resource HTTP 500" : "Similar incident"} · {i.detected_at} · {i.status} · {i.incident_id}
+        </li>)}
+      </ul>}
     </section>}
     <section>
       <h4 className="text-sm font-semibold text-ink">Evidence used</h4>

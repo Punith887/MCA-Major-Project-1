@@ -8,6 +8,7 @@ from time import monotonic
 
 import httpx
 
+from app.services.grounding import concepts, http_sample
 from app.schemas.insight import InsightContent, InsightRead
 from app.services.gemini_provider import ProviderFailure, generate_gemini
 
@@ -163,10 +164,42 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
         {"reference": f"E{index}", "observed_at": item["observed_at"], "metrics": item["metrics"]}
         for index, item in enumerate(base["evidence"], 1) if item["metrics"]
     ]
+    http = http_sample(incident)
+    observations = []
+    checks = ["Review measurement freshness and workload context."]
+    if http:
+        evidence = [{"reference": "E1", **http}] + [
+            {**item, "reference": f"E{i}"} for i, item in enumerate(evidence[:4], 2)]
+        metrics = http["metrics"]
+        repeats = sum(row.get("same_http_signal") is True
+                      for row in (knowledge or {}).get("similar_incidents", [])[:5])
+        base["summary"] = (
+            f'MiniShop demo probe POST recorded {metrics["http_500_delta"]} new HTTP 500 responses '
+            f'over {metrics["window_seconds"]:.2f} seconds. This counter does not establish an outage.')
+        observations = [{"text": "Possible cause is a controlled probe failure. "
+                         "An unexpected handler exception remains possible.",
+                         "evidence_refs": ["E1"]}]
+        checks = ["Compare the sample window with approved demo probe activity.",
+                  "Review redacted handler errors and traces during the interval.",
+                  "Compare later counter deltas and normal request health before inferring recovery."]
+    elif evidence:
+        for item in evidence:
+            keys = item["metrics"]
+            if keys.get("error_rate", 0) > 0:
+                observations.append({"text": "Errors may reflect application or dependency failures.",
+                                     "evidence_refs": [item["reference"]]})
+                checks.append("Compare application errors with upstream failures in the same window.")
+                break
+            if "cpu_cores" in keys or "memory_bytes" in keys:
+                observations.append({"text": "Workload variation may explain unusual resource usage. "
+                                     "Saturation requires baseline and limit comparisons.",
+                                     "evidence_refs": [item["reference"]]})
+                checks.append("Compare CPU and working set with limits, traffic and recent baselines.")
+                break
     fallback = InsightRead(
         summary=base["summary"], evidence_refs=[item["reference"] for item in evidence],
-        observations=[], uncertainties=["These observations alone do not establish root cause."],
-        suggested_checks=["Review measurement freshness and workload context."],
+        observations=observations, uncertainties=["These observations alone do not establish root cause."],
+        suggested_checks=checks,
         evidence=evidence, provider="deterministic", requested_provider=settings.insight_provider,
         model=None, fallback_reason=None, knowledge=knowledge,
     )
@@ -206,11 +239,21 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
                         article[key][:400] for key in ("title", "symptoms", "causes")
                     ).lower()))
                     topics = sorted(words & {"cpu", "memory", "cpu_cores", "memory_bytes", "request_rate", "error_rate"})
+                    if http:
+                        topics = sorted(set(topics) | concepts(set(re.findall(
+                            r"[a-z0-9]+", " ".join(article[k][:400] for k in ("title", "symptoms", "causes")).lower()))))
                     if topics:
                         context.append({"metric_topics": topics})
+                if http:
+                    context.append({"prior_same_resource_http_500_matches": repeats})
                 raw = await generate(evidence, settings, knowledge=context) if context else await generate(evidence, settings)
                 model = settings.gemini_model
             content = _validate_content(raw, evidence, settings)
+            if http and "E1" not in content.evidence_refs:
+                raise ValueError("Missing HTTP citation")
+            if observations and settings.insight_provider == "gemini":
+                content.observations = (fallback.observations + content.observations)[:5]
+                content.suggested_checks = list(dict.fromkeys(checks + content.suggested_checks))[:5]
             return InsightRead(
                 **content.model_dump(), evidence=evidence, provider=settings.insight_provider,
                 requested_provider=settings.insight_provider, model=model, fallback_reason=None, knowledge=knowledge,
