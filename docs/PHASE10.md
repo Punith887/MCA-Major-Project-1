@@ -1,6 +1,6 @@
 # Phase 10 intelligent monitoring
 
-Branch base `a807546`. No deployment. No schema change. Existing manual detection and predictive controls remain independent.
+Branch base `a807546`. See live checkpoint below. No schema change. Existing manual detection and predictive controls remain independent.
 
 ## Opt-in requirements
 
@@ -47,9 +47,15 @@ The resolved 11-service configuration passed with ML off and unbound. The old ba
 
 **Budget.** The VM reported two CPUs, 7,934 MiB RAM, 6,477 MiB available, no swap and 33 GiB disk free during validation. Combined service caps total 4,064 MiB and 5.45 CPUs. CPU caps exceed available cores and do not guarantee throughput. Backend retains 1,536 MiB and 1.5 CPU, frontend 512 MiB and 0.5 CPU. The isolated backend peaked at 188.4 MiB under a 512 MiB cap. Keep one backend, single-thread model fitting and ML off for the initial rollout. Recheck available memory, CPU contention, log quota headroom and worker freshness before activation.
 
-### Production approval required
+### Historical rollout plan
 
 1. Preserve the original release tree, phase8e-final/stack.sh, external files, mounted parser, image IDs, current bindings and a verified database backup. Check actual identities and revision against the baseline. Stop on drift.
 2. Stage a separate wrapper retaining the stable project name, project directory and four protected environment files. Use the file order in check.sh with the candidate base and Gemini YAML, retaining Phase 7E, 7F and 8E overlays. Append images.yml last and omit compat.yml. Use real operator-managed bindings only after approval. Never run the synthetic check configuration as a deployment. Review the resolved differences privately. Require ML false, empty ML UUID, faults disabled, unchanged MiniShop identity and no unexpected dependency changes.
 3. Within the approved window drain access. Replace only backend then frontend with no builds, pulls or dependency recreation. Rotate the backend log stream before replacement and register the new backend runtime. Update the external log resource mapping and verify both sources. Preserve historical registrations. Check five targets, API health, frontend, worker cycles, provider configuration, read-only broker pins and audit history before reopening. ML enablement requires a separate decision and the current MiniShop UUID.
 4. On failed gates or resource pressure stop the rollout. Restore the stable wrapper, Phase 8B mount, timeout and prior image IDs. Replace only affected services. A recreated backend requires another new stream and resource binding even on rollback. Keep ML off, preserve volumes and history, repeat all gates. No blanket stack recreation or database downgrade. This rollback procedure has not been executed.
+
+## Live checkpoint for c153594
+
+2026-12-16 UTC. Archived handover and live validation recorded a healthy UI and API, anonymous access denied, successful Gemini response without fallback and both log sources available. Predictive telemetry recovered on the subsequent scheduled evaluation. The initial rollout retained manual HTTP pause and ML off.
+
+The later supervised run completed 30 minutes at 19:12 UTC. At the last sample ML was enabled, Intelligent AIOps HTTP active, demo disabled and broker healthy. Backend used 167.6 MiB and frontend 127.8 MiB with zero restarts and no OOM flags for either. These are historical readings only.
