@@ -17,7 +17,7 @@ base=(sudo docker run --network "$net" --pull never --pids-limit 96 --cap-drop A
 image=aiops-phase11-backend:ea6c68b
 front=aiops-phase11-frontend:ea6c68b
 b=(); f=()
-for p in backend/app/*/*.py backend/app/api/routes/remediation.py backend/alembic/versions/*.py; do [[ -f $p ]] || continue; b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
+for p in backend/app/*/*.py backend/app/api/routes/*.py backend/alembic/versions/*.py; do [[ -f $p ]] || continue; b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
 for p in frontend/src/*/*; do f+=(-v "$PWD/$p:/app/${p#frontend/}:ro"); done
 client=("${base[@]}" --rm --memory 512m --memory-swap 512m --cpus 1 --tmpfs /tmp:rw,size=64m,mode=1777)
 py=("${client[@]}" "${b[@]}" -e ENVIRONMENT=test -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app:/checks
@@ -33,7 +33,24 @@ openssl rand -hex 32 >fixtures/key
 rid=$(cat /proc/sys/kernel/random/uuid)
 project=$(cat /proc/sys/kernel/random/uuid)
 demo=(-e MINISHOP_DEMO_ENABLED=false)
-if [[ ${1:-} == auto* ]]; then
+extra=()
+scrape=3
+if [[ ${1:-} == auto13c ]]; then
+  scrape=15
+  openssl rand -hex 32 >fixtures/demo
+  sudo chown 10001:19013 fixtures/demo
+  sudo chmod 440 fixtures/demo
+  chmod 755 fixtures
+  mkdir demo-socket
+  sudo chown 10001:19013 demo-socket
+  sudo chmod 2710 demo-socket
+  demo=(-v "$PWD/minishop/app.py:/app/app.py:ro" -v "$PWD/minishop/run.py:/app/run.py:ro"
+        -v "$PWD/fixtures/demo:/run/secrets/minishop_demo:ro" -e MINISHOP_SUSTAINED_DEMO_ENABLED=true
+        -e MINISHOP_DEMO_ENABLED=true -e MINISHOP_DEMO_SOCKET_ENABLED=true -e MINISHOP_DEMO_SOCKET_GID=19013
+        -v "$PWD/demo-socket:/run/minishop-demo")
+  extra=(--group-add 19013 -v "$PWD/demo-socket:/run/minishop-demo:ro")
+  unlink control/STOP
+elif [[ ${1:-} == auto* ]]; then
   openssl rand -hex 32 >fixtures/demo
   sudo chown 10001:10001 fixtures/demo
   # Disposable fixture permits repeated controlled probes within one minute.
@@ -52,9 +69,9 @@ shop=$("${base[@]}" -d --network-alias minishop --memory 192m --cpus .4 --tmpfs 
  "${demo[@]}" -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
 ids+=("$shop")
 jq -n --arg r "$rid" --arg p "$project" --arg id "$shop" --arg n "$net" '{service:"minishop",compose_project:$n,runtime_id:$id,project_id:$p,resource_id:$r}' >fixtures/binding
-cat >prom.yml <<'EOF'
+cat >prom.yml <<EOF
 global:
-  scrape_interval: 3s
+  scrape_interval: ${scrape}s
   scrape_timeout: 2s
 scrape_configs:
   - job_name: minishop
@@ -74,7 +91,7 @@ ids+=("$pg")
 for i in {1..30}; do if sudo docker exec "$pg" pg_isready -h 127.0.0.1 -U test >/dev/null; then break; fi; sleep 1; done
 py+=(-e DATABASE_URL=postgresql+psycopg://test@db/test)
 "${py[@]}" "$image" -ec 'alembic upgrade head; alembic current' 2>migration.log
-sudo env PYTHONPATH="$PWD/monitoring/docker-stats" timeout 200 python3 -B tests/controlled_recovery/relay.py "$shop" "$net" >relay.log 2>&1 &
+sudo env PYTHONPATH="$PWD/monitoring/docker-stats" timeout 300 python3 -B tests/controlled_recovery/relay.py "$shop" "$net" >relay.log 2>&1 &
 for i in {1..10}; do if [[ -S socket/docker.sock ]]; then break; fi; sleep 1; done
 test -S socket/docker.sock
 broker=$("${base[@]}" -d --network-alias restart-broker --memory 64m --cpus .2 --user 10001:10001 \
@@ -89,7 +106,7 @@ sudo docker logs "$broker"
 "${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "${exercise_mount:-$PWD/control}:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
  -e PROMETHEUS_URL=http://prometheus:9090 -e REMEDIATION_READONLY_ENABLED=true -e REMEDIATION_RESTART_ENABLED=true \
  -e REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key -e REMEDIATION_RESOURCE_ID="$rid" -e REMEDIATION_RUNTIME_ID="$shop" \
- -e SCENARIO="${1:-all}" "$image" -ec 'if echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
+ "${extra[@]}" -e SCENARIO="${1:-all}" "$image" -ec 'if [ "$SCENARIO" = auto13c ]; then python -u /exercise/sustained.py; elif echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
 cat relay.log
 test "$(grep -cx 'isolated restart status 204' relay.log)" = 1
 for id in "$broker" "$shop"; do sudo docker exec "$id" cat /sys/fs/cgroup/memory.peak; done

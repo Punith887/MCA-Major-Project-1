@@ -1,4 +1,4 @@
-"""Fixed private probe client. No checkout mutation, shell, Docker or restart API."""
+"""Fixed private probe client. No shell, Docker or restart API."""
 import json
 import re
 from time import monotonic
@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 
 def demo_request(settings, action, *, transport=None):
-    routes = {"activate": ("POST", "/demo/activate"), "probe": ("POST", "/demo/probe"),
+    routes = {"sustain": ("POST", "/demo/sustain"), "activate": ("POST", "/demo/activate"), "probe": ("POST", "/demo/probe"),
               "stop": ("POST", "/demo/disable"), "status": ("GET", "/demo/status")}
     method, path = routes[action]
     try:
@@ -46,7 +46,7 @@ def demo_request(settings, action, *, transport=None):
                 if type(data.get("armed")) is not bool:
                     raise ValueError("Invalid status")
                 remaining = data.get("expires_in_seconds", 0)
-                if type(remaining) not in (int, float) or not 0 <= remaining <= 60:
+                if type(remaining) not in (int, float) or not 0 <= remaining <= (120 if action in ("sustain", "status") else 60):
                     raise ValueError("Invalid expiry")
                 return {"armed": data["armed"], "expires_in_seconds": remaining}
     except (OSError, ValueError, TypeError, AttributeError, httpx.HTTPError):

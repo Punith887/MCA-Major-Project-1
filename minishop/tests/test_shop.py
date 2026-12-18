@@ -296,3 +296,31 @@ def test_opt_in_unix_dispatch_preserves_public_listener_isolation(monkeypatch, d
     with TestClient(dispatcher, base_url="http://localhost:8010") as public:
         assert public.post("/demo/activate", headers={**client.headers, "x-minishop-request": "1"}).status_code == 404
     assert run.listener_addresses(client.app)[-1] == ("127.0.0.1", 9110)
+
+def test_sustained_private_expiry_stop_and_cooldown():
+    now = [10.0]
+    metrics = shop.Metrics(clock=lambda: now[0])
+    secret = b"test-only-operator-secret-not-for-deployment"
+    demo = shop.create_demo_app(metrics, secret, clock=lambda: now[0], sustained_enabled=True)
+
+    async def socket(scope, receive, send):
+        await demo({**scope, "server": None}, receive, send)
+
+    headers = {"Authorization": "Bearer " + secret.decode()}
+    with TestClient(demo, headers=headers) as tcp:
+        assert tcp.post("/demo/sustain").status_code == 404
+    with TestClient(socket, headers=headers) as client:
+        assert client.post("/demo/sustain", headers={"Authorization": "bad"}).status_code == 401
+        assert client.post("/demo/sustain").status_code == 200
+        assert client.post("/demo/probe").status_code == 500
+        assert client.post("/demo/disable").status_code == 200
+        assert not metrics.faults.snapshot()
+        assert client.post("/demo/probe").status_code == 200
+        assert client.post("/demo/sustain").status_code == 429
+        now[0] += 60
+        assert client.post("/demo/sustain").status_code == 200
+        now[0] += 119
+        assert client.post("/demo/probe").status_code == 500
+        now[0] += 1
+        assert client.post("/demo/probe").status_code == 200
+        assert not metrics.faults.snapshot()

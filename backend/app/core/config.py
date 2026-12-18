@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     ml_monitor_interval_seconds: int = Field(default=300, ge=60, le=3600)
     ml_monitor_cooldown_seconds: int = Field(default=900, ge=60, le=86400)
     ml_monitor_memory_mib: int = Field(default=512, ge=256, le=1536)
+    minishop_sustained_demo_enabled: bool = False
     minishop_demo_enabled: bool = False
     minishop_demo_emergency_disabled: bool = False
     minishop_demo_resource_id: UUID | None = None

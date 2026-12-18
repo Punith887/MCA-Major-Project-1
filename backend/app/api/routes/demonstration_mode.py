@@ -37,7 +37,7 @@ class ModeRequest(BaseModel):
 
 class FaultAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["activate", "probe", "stop", "status", "verify"]
+    action: Literal["sustain", "activate", "probe", "stop", "status", "verify"]
 
 
 @router.post("/{resource_id}/demonstration-fault")
@@ -47,11 +47,16 @@ def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(
     resource = owned_resource(db, user, resource_id)
     if resource is None or resource.id != settings.minishop_demo_resource_id:
         raise HTTPException(404, "Demonstration resource not found.")
+    if payload.action == "sustain" and (
+            not settings.minishop_sustained_demo_enabled or not user.is_active
+            or resource.id != settings.remediation_resource_id
+            or resource.resource_name != "minishop:" + settings.remediation_runtime_id):
+        raise HTTPException(409, "Sustained demo unavailable for this runtime.")
     # Authenticated stop is allowed even when disarmed globally or telemetry is down.
     if payload.action != "stop" and (not settings.minishop_demo_enabled or settings.minishop_demo_emergency_disabled):
         raise HTTPException(409, "Demonstration is disabled. Stop remains available.")
     try:
-        if payload.action in ("activate", "probe") and control_read(db, resource.project_id, settings)["effective_disabled"]:
+        if payload.action in ("sustain", "activate", "probe") and control_read(db, resource.project_id, settings)["effective_disabled"]:
             raise HTTPException(409, "Project emergency safeguard is active. Stop remains available.")
         sample = None
         if payload.action != "stop":
@@ -60,13 +65,15 @@ def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(
             if resource.resource_name != "minishop:" + sample["container_id"]:
                 raise HttpRuntimeMismatch()
         checkpoint = latest(db, resource.id, [CHECKPOINT])
-        if payload.action == "activate":
+        if payload.action in ("activate", "sustain"):
             state = mode_status(db, resource, settings.auto_detector_enabled)
+            if payload.action == "sustain" and state["requested_mode"] not in ("manual", "aiops"):
+                raise HTTPException(409, "Explicit demonstration mode required.")
             if state["configuration_conflict"] or state["effective_state"] not in ("paused", "active"):
                 raise HTTPException(409, "Select and verify Manual or AIOps mode before arming.")
             if not checkpoint or checkpoint.details["process_start"] != sample["process_start"]:
                 raise HTTPException(409, "Establish the HTTP detector baseline before arming.")
-        if payload.action in ("activate", "probe", "stop"):
+        if payload.action in ("sustain", "activate", "probe", "stop"):
             # Persist intent before external I/O. A failed reply is never a success audit.
             db.add(AuditLog(user_id=user.id, action="demo_fault_requested", resource_type="infrastructure_resource",
                             resource_id=str(resource.id), details={"action": payload.action}))

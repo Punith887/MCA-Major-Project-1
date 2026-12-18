@@ -30,7 +30,7 @@ class Dispatch:
 
 def listener_addresses(demo_app):
     return [("0.0.0.0", 8010), ("0.0.0.0", 9100)] + (
-        [("127.0.0.1", 9110)] if demo_app is not None else []
+        [("127.0.0.1", 9110)] if demo_app is not None and not os.getenv("MINISHOP_DEMO_SOCKET_GID") else []
     )
 
 
@@ -58,7 +58,14 @@ def main():
             control = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             sockets.append(control)
             control.bind(path)
-            os.chmod(path, 0o600)
+            group = os.getenv("MINISHOP_DEMO_SOCKET_GID")
+            if group:
+                directory = os.stat("/run/minishop-demo")
+                if (int(group) <= 0 or directory.st_gid != int(group)
+                        or directory.st_uid != os.getuid() or stat.S_IMODE(directory.st_mode) != 0o2710
+                        or os.stat(path).st_gid != int(group)):
+                    raise RuntimeError("Unsafe demo socket group or directory")
+            os.chmod(path, 0o660 if group else 0o600)
             control.listen(32)
             control.setblocking(False)
         config = uvicorn.Config(Dispatch(demo_app), host="0.0.0.0", workers=1, access_log=False)

@@ -312,12 +312,13 @@ def create_metrics_app(metrics):
     return metrics_app
 
 
-def create_demo_app(metrics, secret, *, clock=time.monotonic, checkout_enabled=False):
+def create_demo_app(metrics, secret, *, clock=time.monotonic, checkout_enabled=False, sustained_enabled=False):
     """Private operator app. Controls fault state but cannot access student carts."""
     demo = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     state_lock = Lock()
     deadline = 0.0
     next_activation = 0.0
+    sustained_id = None
     window_start = clock()
     requests = 0
     # Establish zero baselines before the first controlled failure is scraped.
@@ -375,12 +376,33 @@ def create_demo_app(metrics, secret, *, clock=time.monotonic, checkout_enabled=F
             deadline = next_activation = now + 60
         return {"armed": True, "expires_in_seconds": 60}
 
+    def sustained_remaining():
+        if sustained_id is None:
+            return 0
+        state = metrics.faults.status()
+        return state["expires_in_seconds"] if state["fault_id"] == sustained_id else 0
+
+    if sustained_enabled:
+        @demo.post("/demo/sustain")
+        def sustain(request: Request):
+            nonlocal next_activation, sustained_id
+            if request.scope.get("server") is not None:
+                raise HTTPException(404, "Private socket only.")
+            with state_lock:
+                now = clock()
+                if now < next_activation or now < deadline:
+                    raise HTTPException(429, "Activation cooldown.")
+                state = metrics.faults.activate(FaultRequest(scenario="checkout_http_500", ttl_seconds=120))
+                sustained_id = state["fault_id"]
+                next_activation = now + 60
+                return {"armed": True, "expires_in_seconds": state["expires_in_seconds"]}
+
     @demo.post("/demo/probe")
     def probe(request: Request):
         nonlocal deadline
         started = time.perf_counter()
         with state_lock:
-            failed = clock() < deadline
+            failed = clock() < deadline or sustained_remaining() > 0
             deadline = 0.0
         status = 500 if failed else 200
         metrics.observe(request, status, time.perf_counter() - started)
@@ -391,12 +413,14 @@ def create_demo_app(metrics, secret, *, clock=time.monotonic, checkout_enabled=F
         nonlocal deadline
         with state_lock:
             deadline = 0.0
+            if sustained_remaining():
+                metrics.faults.reset()
         return {"armed": False}
 
     @demo.get("/demo/status")
     def status():
         with state_lock:
-            remaining = max(0.0, deadline - clock())
+            remaining = max(0.0, deadline - clock(), sustained_remaining())
         return {"armed": remaining > 0, "expires_in_seconds": remaining}
 
     if checkout_enabled:
@@ -438,7 +462,10 @@ def configured_demo_app(metrics):
     except (OSError, ValueError):
         # Fail closed for the optional listener without interrupting shopping.
         return None
-    return create_demo_app(metrics, secret, checkout_enabled=(
+    return create_demo_app(metrics, secret, sustained_enabled=(
+        os.getenv("MINISHOP_SUSTAINED_DEMO_ENABLED", "false").lower() == "true"
+        and os.getenv("MINISHOP_DEMO_SOCKET_ENABLED", "false").lower() == "true"
+    ), checkout_enabled=(
         os.getenv("MINISHOP_CHECKOUT_DEMO_ENABLED", "false").lower() == "true"))
 
 
