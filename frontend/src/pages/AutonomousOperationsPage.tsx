@@ -83,7 +83,7 @@ export default function AutonomousOperationsPage() {
   }
   const disabled = busy || stopping || loading || !data || data.control.effective_disabled;
   return <div className="space-y-5">
-    <header><h2 className="text-2xl font-semibold">Autonomous Operations</h2><p className="mt-2 text-sm text-slate-600">Approval-gated MiniShop operations. Restart requires a separate approval and interrupts service. Dry-runs do not contact infrastructure; read-only checks and restart preparation never change it.</p></header>
+    <header><h2 className="text-2xl font-semibold">Autonomous Operations</h2><p className="mt-2 text-sm text-slate-600">Manual MiniShop restart requires a separate approval and interrupts service. Dry-runs do not contact infrastructure; read-only checks and restart preparation never change it.</p></header>
     {busy && confirmed && data?.proposals.some(p => p.id === confirmed && p.action === "minishop_restart" && p.state === "APPROVED") && <p role="status">Request in progress. Wait for evidence before assuming recovery.</p>}
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -92,6 +92,20 @@ export default function AutonomousOperationsPage() {
     {!loading && !project && <p>No projects available.</p>}
     {data && <>
       <section className="panel space-y-3 p-4"><h3 className="font-semibold">Execution controls</h3><p>Emergency stop: {data.control.effective_disabled ? "ACTIVE" : "inactive"}. Read-only executor: {data.control.readonly_enabled ? "enabled" : "disabled"}. Actual restart: {data.control.actual_restart_enabled ? "enabled" : "disabled"}. Emergency stop cannot undo an accepted restart.</p>
+        {data.control.autonomy && <div className="space-y-2 rounded border p-3">
+          <h4 className="font-semibold">Autonomous MiniShop recovery {data.control.autonomy.enabled ? "ON" : "OFF"}</h4>
+          <p>{data.control.autonomy.reason}</p>
+          <p className="break-all text-xs">Pinned resource {data.control.autonomy.resource_id ?? "unavailable"}</p>
+          <p>Three consecutive HTTP failure intervals over at least 15 seconds permit one restart. Service will be interrupted. One attempt per hour, no retries. Re-arm after review. Manual DevOps cancels authorization. Gemini is advisory only.</p>
+          {canOperate && <button className="rounded border px-3 py-2" disabled={disabled || !data.control.autonomy.available}
+            onClick={() => {
+              const policy = data.control.autonomy;
+              if (!policy || (!policy.enabled && !window.confirm("Authorize one automatic MiniShop restart on sustained HTTP failure?"))) return;
+              void mutate(async () => { await api.post(`/remediation/projects/${project}/autonomy`, {
+                enabled: !policy.enabled, expected_revision: policy.revision, resource_id: policy.resource_id
+              }); }, "Recovery policy updated.");
+            }}>{data.control.autonomy.enabled ? "Disable automatic restart" : "Authorize one automatic restart"}</button>}
+        </div>}
         {canOperate ? <div className="flex gap-4"><button disabled={stopping} onClick={() => void emergencyStop()}>Emergency disable</button><button disabled={busy || !data.control.disabled} onClick={() => void mutate(() => changeControl(project, data.control, false), "Project stop cleared. Global configuration still applies.")}>Clear project stop</button><button disabled={busy} onClick={() => void mutate(() => reconcile(project), "Expired running executions reconciled without retrying them.")}>Reconcile timed-out executions</button></div> : <p>Viewer access: read-only.</p>}
       </section>
       {canOperate && <form className="panel space-y-3 p-4" onSubmit={e => {
@@ -114,7 +128,7 @@ export default function AutonomousOperationsPage() {
           {p.evidence.incident && <p>Incident: {p.evidence.incident.title} ({p.evidence.incident.status})</p>}
           {p.evidence.predictive_alert && <p>Predictive risk: {p.evidence.predictive_alert.metric} {p.evidence.predictive_alert.current_value}% → {p.evidence.predictive_alert.predicted_value}%</p>}
           {p.knowledge_article_id && <Link className="text-brand underline" to={"/knowledge?article=" + encodeURIComponent(p.knowledge_article_id)}>Knowledge: {p.evidence.knowledge?.title ?? p.knowledge_article_id} (untrusted reference)</Link>}
-          <p>Policy: {p.policy.allowed ? "Validated at proposal creation" : "Blocked"}. Revalidated before approval and execution. Cooldown: {p.policy.cooldown_seconds}s.</p><ul className="list-disc pl-5 text-xs">{p.policy.checks.map(check => <li key={check}>{check}</li>)}</ul>
+          {p.policy.autonomous && <p>Autonomous recovery under owner policy #{p.policy.autonomous.revision} / {p.state}</p>}<p>Policy: {p.policy.allowed ? "Validated at proposal creation" : "Blocked"}. Revalidated before approval and execution. Cooldown: {p.policy.cooldown_seconds}s.</p><ul className="list-disc pl-5 text-xs">{p.policy.checks.map(check => <li key={check}>{check}</li>)}</ul>
           {p.action === "minishop_restart" && p.state === "APPROVED" && <p className="text-amber-800">Type RESTART in the decision field to execute. Health verification may take up to three minutes.</p>}
           {p.decision_reason && <p>Decision: {p.decision_reason}</p>}
           {canOperate && ["PENDING", "APPROVED"].includes(p.state) && <div className="space-y-2">

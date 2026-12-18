@@ -104,7 +104,7 @@ export default function DemonstrationMode({ resources, canManage }: { resources:
   const resourceId = eligible.some(r => r.id === selected) ? selected : eligible[0]?.id;
   return <section className="panel space-y-3 p-5" aria-label="Protected demonstration mode">
     <h3 className="font-semibold">Traditional DevOps vs Intelligent AIOps — Mode Control</h3>
-    <p className="text-sm">Mode changes control automatic HTTP detection for this resource. Intelligent AIOps also permits scheduled CPU and memory anomaly detection when configured for this runtime. Manual DevOps pauses both. Telemetry collection continues. Private probe controls are separately opt-in; no infrastructure recovery is executed.</p>
+    <p className="text-sm">Mode changes control automatic HTTP detection for this resource. Intelligent AIOps also permits scheduled CPU and memory anomaly detection when configured for this runtime. Manual DevOps pauses both. Telemetry collection continues. Private probe controls are separately opt-in; autonomous recovery requires separate owner authorization in Autonomous Operations.</p>
     {resourceId ? <>
       <label className="block">Demonstration resource
         <select className="block w-full border p-2" value={resourceId} onChange={e => setSelected(e.target.value)}>

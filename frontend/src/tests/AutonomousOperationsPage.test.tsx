@@ -145,3 +145,19 @@ it("shows loading and fetch errors without sending any mutations", async () => {
   expect(operations.execute).not.toHaveBeenCalled();
   expect(operations.decide).not.toHaveBeenCalled();
 });
+
+it("requires explicit scoped authorization and never dispatches from the browser", async () => {
+  const data = result();
+  vi.mocked(operations.loadOperations).mockResolvedValue({ ...data, control: { ...data.control,
+    autonomy: { enabled: false, available: true, resource_id: "resource-1", revision: 7, reason: "Owner opt-in required" } } });
+  const post = vi.spyOn(api, "post").mockResolvedValue({ data: {} });
+  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  mount();
+  const arm = await screen.findByRole("button", { name: "Authorize one automatic restart" });
+  fireEvent.click(arm);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(arm);
+  expect(post).toHaveBeenCalledWith("/remediation/projects/project-1/autonomy",
+    { enabled: true, expected_revision: 7, resource_id: "resource-1" });
+  expect(operations.execute).not.toHaveBeenCalled();
+});

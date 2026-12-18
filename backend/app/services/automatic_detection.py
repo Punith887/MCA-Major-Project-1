@@ -1,4 +1,4 @@
-"""Opt-in, sequential HTTP scheduler. No fault controls or recovery executor."""
+"""Opt-in, sequential HTTP scheduler. Optional policy evaluation after durable detection."""
 from contextlib import contextmanager
 from minishop.structured_logging import configure_logging
 from app.core.config import get_settings
@@ -190,3 +190,8 @@ class AutomaticDetector:
                             "finished_at": self.clock(), "result": result, "error": error,
                             "config_revision": config_id}))
             db.commit()
+            settings = get_settings()
+            if settings.autonomous_recovery_enabled and resource_id == settings.remediation_resource_id:
+                import asyncio
+                from app.services.autonomous_recovery import consider
+                asyncio.run(consider(db, user, resource, settings))

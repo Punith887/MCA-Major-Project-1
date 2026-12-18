@@ -6,7 +6,7 @@ export interface Proposal {
   predictive_alert_id: string | null; knowledge_article_id: string | null;
   action: OperationAction; state: OperationState; version: number; runtime_id: string;
   evidence: { incident?: { title: string; status: string }; predictive_alert?: { metric: string; current_value: number; predicted_value: number }; knowledge?: { title: string; version: number } };
-  policy: { allowed: boolean; checks: string[]; cooldown_seconds: number };
+  policy: { autonomous?: { revision: number }; allowed: boolean; checks: string[]; cooldown_seconds: number };
   decision_reason: string | null; created_at: string; expires_at: string;
 }
 export interface Execution {
@@ -15,7 +15,7 @@ export interface Execution {
   result: { code?: string; infrastructure_changed?: boolean | null };
   health: { status?: string; recovery_claimed?: boolean; samples?: { sample_time: number }[]; after?: { observed_at: string; healthy: boolean; running: boolean } };
 }
-export interface Control { disabled: boolean; effective_disabled: boolean; version: number; readonly_enabled: boolean; actual_restart_enabled: boolean }
+export interface Control { autonomy?: { enabled: boolean; available: boolean; revision: number; resource_id: string | null; reason: string }; disabled: boolean; effective_disabled: boolean; version: number; readonly_enabled: boolean; actual_restart_enabled: boolean }
 export interface Context {
   resources: { id: string; name: string }[];
   incidents: { id: string; resource_id: string | null; title: string; status: string }[];

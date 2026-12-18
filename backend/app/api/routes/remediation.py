@@ -13,6 +13,7 @@ from app.models import Incident, InfrastructureResource, PredictiveAlert, User
 from app.models.knowledge import KnowledgeArticle
 from app.models.remediation import RemediationExecution, RemediationProposal
 from app.models.user import UserRole
+from app.services.autonomous_recovery import PolicyWrite, configure
 from app.schemas.remediation import ControlWrite, Decision, Execute, ExecutionRead, ProposalCreate, ProposalRead
 from app.services import remediation_service as service
 
@@ -94,3 +95,9 @@ def change_control(project_id: UUID, payload: ControlWrite, user: User = Depends
 @router.post("/projects/{project_id}/reconcile")
 def reconcile(project_id: UUID, user: User = Depends(operator), db: Session = Depends(transaction_db)):
     return service.reconcile(db, user, project_id, get_settings())
+
+
+@router.post("/projects/{project_id}/autonomy")
+def autonomy(project_id: UUID, payload: PolicyWrite, user: User = Depends(operator),
+             db: Session = Depends(transaction_db)):
+    return configure(db, user, project_id, payload, get_settings())

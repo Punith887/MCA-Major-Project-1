@@ -17,12 +17,12 @@ base=(sudo docker run --network "$net" --pull never --pids-limit 96 --cap-drop A
 image=aiops-phase11-backend:ea6c68b
 front=aiops-phase11-frontend:ea6c68b
 b=(); f=()
-for p in backend/app/*/*.py backend/alembic/versions/*.py; do b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
+for p in backend/app/*/*.py backend/app/api/routes/remediation.py backend/alembic/versions/*.py; do [[ -f $p ]] || continue; b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
 for p in frontend/src/*/*; do f+=(-v "$PWD/$p:/app/${p#frontend/}:ro"); done
 client=("${base[@]}" --rm --memory 512m --memory-swap 512m --cpus 1 --tmpfs /tmp:rw,size=64m,mode=1777)
 py=("${client[@]}" "${b[@]}" -e ENVIRONMENT=test -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app:/checks
     -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 --entrypoint sh)
-if [[ ${1:-all} != live ]]; then
+if [[ ${1:-all} != live && ${1:-} != auto* ]]; then
  "${py[@]}" -v "$PWD/backend/tests:/checks:ro" "$image" -ec 'python -m pytest -q --tb=short -p no:cacheprovider /checks/test_recovery.py /checks/test_remediation.py; cat /sys/fs/cgroup/memory.peak'
  "${client[@]}" "${f[@]}" --tmpfs /app/node_modules/.vite:rw,size=16m,mode=1777 --tmpfs /app/node_modules/.vite-temp:rw,size=16m,mode=1777 --entrypoint sh "$front" -ec 'node_modules/.bin/vitest run src/tests/AutonomousOperationsPage.test.tsx --maxWorkers=1 --minWorkers=1; cat /sys/fs/cgroup/memory.peak'
 fi
@@ -32,9 +32,24 @@ touch active control/STOP
 openssl rand -hex 32 >fixtures/key
 rid=$(cat /proc/sys/kernel/random/uuid)
 project=$(cat /proc/sys/kernel/random/uuid)
+demo=(-e MINISHOP_DEMO_ENABLED=false)
+if [[ ${1:-} == auto* ]]; then
+  openssl rand -hex 32 >fixtures/demo
+  sudo chown 10001:10001 fixtures/demo
+  # Disposable fixture permits repeated controlled probes within one minute.
+  sed 's/deadline = next_activation = now + 60/deadline = now + 60/' minishop/app.py >fixture.py
+  chmod 644 fixture.py
+  chmod 755 fixtures control
+  mkdir demo-socket
+  sudo chown 10001:10001 demo-socket
+  demo=(-v "$PWD/fixture.py:/app/app.py:ro" -v "$PWD/fixtures/demo:/run/secrets/minishop_demo:ro"
+        -e MINISHOP_DEMO_ENABLED=true -e MINISHOP_DEMO_SOCKET_ENABLED=true -v "$PWD/demo-socket:/run/minishop-demo")
+  unlink control/STOP
+  exercise_mount="$PWD/demo-socket"
+fi
 shop=$("${base[@]}" -d --network-alias minishop --memory 192m --cpus .4 --tmpfs /tmp:rw,size=8m,mode=1777 \
  --label "com.docker.compose.project=$net" --label com.docker.compose.service=minishop \
- -e MINISHOP_DEMO_ENABLED=false -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
+ "${demo[@]}" -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
 ids+=("$shop")
 jq -n --arg r "$rid" --arg p "$project" --arg id "$shop" --arg n "$net" '{service:"minishop",compose_project:$n,runtime_id:$id,project_id:$p,resource_id:$r}' >fixtures/binding
 cat >prom.yml <<'EOF'
@@ -50,7 +65,7 @@ chmod 644 prom.yml fixtures/binding
 sudo chown 10001:10001 fixtures/key
 chmod 755 tests tests/controlled_recovery monitoring monitoring/remediation-broker monitoring/docker-stats
 chmod 755 fixtures socket
-chmod 755 control
+sudo chmod 755 control
 sudo chown 10001:10001 control
 prom=$("${base[@]}" -d --network-alias prometheus --memory 256m --cpus .35 --tmpfs /prometheus:rw,size=64m,uid=65534,gid=65534 -v "$PWD/prom.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.5.0)
 ids+=("$prom")
@@ -71,10 +86,10 @@ broker=$("${base[@]}" -d --network-alias restart-broker --memory 64m --cpus .2 -
 ids+=("$broker")
 sleep 2
 sudo docker logs "$broker"
-"${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "$PWD/control:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
+"${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "${exercise_mount:-$PWD/control}:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
  -e PROMETHEUS_URL=http://prometheus:9090 -e REMEDIATION_READONLY_ENABLED=true -e REMEDIATION_RESTART_ENABLED=true \
  -e REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key -e REMEDIATION_RESOURCE_ID="$rid" -e REMEDIATION_RUNTIME_ID="$shop" \
- "$image" -ec 'python -u /exercise/exercise.py; cat /sys/fs/cgroup/memory.peak'
+ -e SCENARIO="${1:-all}" "$image" -ec 'if echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
 cat relay.log
-grep -qx 'isolated restart status 204' relay.log
+test "$(grep -cx 'isolated restart status 204' relay.log)" = 1
 for id in "$broker" "$shop"; do sudo docker exec "$id" cat /sys/fs/cgroup/memory.peak; done

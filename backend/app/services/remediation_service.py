@@ -51,11 +51,13 @@ def interlock(db, project_id, settings, *, allow_disabled=False):
     return control
 
 
-def create(db, user, payload, settings):
+def create(db, user, payload, settings, *, staged=False):
     owned_project(db, user, payload.project_id)
     prior = db.scalar(select(RemediationProposal).where(RemediationProposal.project_id == payload.project_id,
                                                        RemediationProposal.request_key == payload.request_key))
     if prior:
+        if staged:
+            raise HTTPException(409, "Already proposed.")
         if any(getattr(prior, key) != getattr(payload, key) for key in (
             "resource_id", "incident_id", "predictive_alert_id", "knowledge_article_id", "action")):
             raise HTTPException(409, "Idempotency key already used for a different proposal.")
@@ -74,6 +76,8 @@ def create(db, user, payload, settings):
     db.add(proposal)
     db.flush()
     audit(db, user, "remediation_proposed", proposal.id, {"project_id": str(payload.project_id), "action": payload.action})
+    if staged:
+        return proposal
     db.commit()
     db.refresh(proposal)
     return proposal
@@ -120,6 +124,7 @@ def set_control(db, user, project_id, payload, settings):
         if changed.rowcount != 1:
             raise HTTPException(409, "Control version changed.")
     if payload.disabled:
+        audit(db, user, "autonomous_policy", project_id, {"enabled": False})
         # Sticky cancellation: clearing the stop later cannot revive an in-flight request.
         # An accepted Docker operation cannot be recalled. Keep its effect unknown.
         running = list(db.execute(select(RemediationExecution, RemediationProposal).join(RemediationProposal).where(
@@ -151,7 +156,8 @@ def set_control(db, user, project_id, payload, settings):
 
 def control_read(db, project_id, settings):
     row = db.get(RemediationControl, project_id, populate_existing=True)
-    return {"disabled": bool(row and row.disabled), "version": row.version if row else 0,
+    from app.services.autonomous_recovery import status
+    return {"autonomy": status(db, project_id, settings), "disabled": bool(row and row.disabled), "version": row.version if row else 0,
         "effective_disabled": settings.remediation_emergency_disabled or bool(row and row.disabled),
         "readonly_enabled": settings.remediation_readonly_enabled, "actual_restart_enabled": restart_enabled(settings) and not settings.remediation_emergency_disabled and not bool(row and row.disabled)}
 
@@ -263,6 +269,9 @@ async def execute(db, user, proposal_id, payload, settings, *, executor=None):
                         or now() >= deadline):
                     raise ExecutorFailure("authorization_or_deadline_changed")
                 validate_current(db, active, settings)
+                if "autonomous" in active.policy and evidence is None and not row.health:
+                    from app.services.autonomous_recovery import recheck
+                    recheck(db, operator, active, settings)
                 if evidence is not None:
                     if not row.health:
                         audit(db, user, "remediation_runtime_rebound", proposal_id,

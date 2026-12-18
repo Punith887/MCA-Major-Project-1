@@ -1,7 +1,8 @@
-# Optional overlay after the read-only broker. Both switches default off.
+# Optional overlay after the read-only broker. All switches default off.
 services:
   backend:
     environment:
+      AUTONOMOUS_RECOVERY_ENABLED: ${GCP_AUTONOMOUS_RECOVERY_ENABLED:-false}
       REMEDIATION_RESTART_ENABLED: ${GCP_RESTART_ENABLED:-false}
       REMEDIATION_RESTART_TOKEN_FILE: /run/secrets/restart_token
     networks: [restart_private]

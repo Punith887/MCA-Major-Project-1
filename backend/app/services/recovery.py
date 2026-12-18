@@ -28,6 +28,9 @@ async def probe():
 async def recover(adapter, proposal, execution_id, settings, check, persist):
     runtime = proposal.runtime_id
     previous = await adapter.identity(runtime)
+    policy = getattr(proposal, "policy", {}).get("autonomous")
+    if policy and previous > policy["process_start"]:
+        raise ExecutorFailure("runtime_changed")
     check()
     sent = time.time()
     started = await adapter.restart(proposal.resource_id, runtime, execution_id, project_id=proposal.project_id)

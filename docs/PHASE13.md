@@ -1,0 +1,15 @@
+# Autonomous MiniShop recovery
+
+Default OFF. No migration beyond Phase 12. Keep all Phase 12 broker, credential, runtime, STOP, backup and rollback requirements. Deployment requires separate approval. The optional restart overlay maps GCP_AUTONOMOUS_RECOVERY_ENABLED to the backend switch. The restart switches and automatic HTTP detector must also be enabled.
+
+An active admin or DevOps project owner selects Intelligent AIOps and explicitly authorizes one restart in Autonomous Operations. The grant binds the project, resource, pinned container, owner and mode revision. Manual DevOps invalidates it. A project emergency stop disarms it and cancels outstanding work. Use the broker STOP file for independent dispatch prevention. Already accepted Docker requests cannot be recalled. Disarm before switching off deployment flags because configuration switches alone do not erase grants.
+
+Three consecutive scheduled positive controlled HTTP 500 deltas after authorization must span at least 15 seconds on one process, with a fresh latest sample and an open matching incident. Predictions, anomaly scores and Gemini have no execution path. Each detected delta retains its own incident. Only the latest is subject to the recovery transition. With stock one-shot demo probes and a 60-second activation cooldown, the default 15-second detector interval will normally interrupt the sequence. Do not weaken production fault controls to force a demonstration.
+
+Admission consumes the grant and writes the proposal, policy evidence and execution under the shared project interlock and resource guard. At most one automatic attempt per grant and per rolling hour, counting manual restarts against the budget. Zero dispatch retries. Phase 12 cooldown and broker claims remain in force. Verification runs synchronously in the sequential detector worker and can delay other cycles until the recovery deadline. Refresh execution history for status. Review acknowledged incidents separately. Investigate critical incidents and reconcile interrupted executions before rearming.
+
+## Isolated GCP validation, 2026-12-18
+
+31 backend and 10 frontend tests passed. Two separate disposable PostgreSQL, Prometheus, broker and MiniShop runs each recorded one Docker 204. The first verified four healthy samples and acknowledged the incident. The second injected another controlled HTTP error after restart and recorded post_restart_http_errors with critical escalation. Both checked Manual DevOps denial, sticky emergency stop, insufficient evidence, duplicate suppression and budget rejection.
+
+Use the Phase 12 staging instructions with all changed Phase 12 and 13 Python and frontend sources, minishop/app.py and the controlled recovery tests. Preserve readable source modes inside a private directory. Run tests, auto and auto-fail as separate run.sh arguments in fresh directories. The isolated fixture shortens the probe activation cooldown only in a disposable copy and substitutes the relay-pinned ID for the host exporter. No production socket or combined release build was tested. The fixture socket mount was separated from the stop directory after these runs.

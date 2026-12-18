@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     minishop_demo_emergency_disabled: bool = False
     minishop_demo_resource_id: UUID | None = None
     minishop_demo_secret_file: str = ""
+    autonomous_recovery_enabled: bool = False
     remediation_restart_enabled: bool = False
     remediation_restart_token_file: str = ""
     remediation_restart_token: SecretStr = Field(default=SecretStr(""), repr=False)
