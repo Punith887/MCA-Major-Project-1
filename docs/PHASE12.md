@@ -19,3 +19,9 @@ The broker checks the pinned identity before and after restart. The backend reco
 2026-12-17 GCP. 31 backend tests and nine frontend tests passed. A separate disposable PostgreSQL, MiniShop, broker and Prometheus exercise migrated to head. Concurrent execution produced one Docker 204 and one admission conflict. Four samples verified the new epoch. Replay, cooldown, role checks, stale binding, emergency stop and simulated recovery failures passed. No production access or release build. The test relay further restricts Docker access to one disposable container. The production socket configuration and combined release remain untested.
 
 For reproduction stage the changed sources, tests/controlled_recovery, backend/tests/{conftest,test_incident_api,test_remediation}.py and monitoring/docker-stats/transport.py in a fresh private /tmp/phase12- directory suffixed with 12 random lowercase hex digits. Run bash tests/controlled_recovery/run.sh from that directory on the isolated Linux validator with the cached images referenced by the script. Remove the private staging directory after checking cleanup.
+
+## Supervised live checkpoint
+
+On 2026-12-17 from 19:35:25 to 19:36:14 UTC, release fdca2ed recorded one operator-approved MiniShop restart (Docker 204). The start epoch advanced. Three Prometheus samples spanning 30 seconds showed up=1, both HTTP checks returned 200 and the probe error counter stayed at zero. The execution succeeded and the incident was acknowledged. The final audit recorded one entry per transition including runtime rebound and recovery verification. The window has a restored marker.
+
+Historical GCP evidence in phase12-fdca2ed/window3 includes audit-final (SHA256 04d07a6d18d8bc377bcba80c6b657de201bfa5712d9a4b254211cdc41dc3d846) and outcome (SHA256 012bfa03ac21a28e093603d245dfdd4bf259316e1ebc54fe18183f9b6678ad20).
