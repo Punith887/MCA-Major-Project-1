@@ -84,17 +84,33 @@ function Audit() {
 }
 
 type Release = {id:string; project_id:string; environment:string; version:string; status:string; created_at:string; deployed_at:string|null};
+type Candidate = {key:string; name:string; repository:string; commit:string; registered:boolean; image:string; validation:string};
 function Releases() {
   const {user} = useAuth();
   const {revision, busy, run, toolbar} = useActions();
   const releases = useData<Release[]>("/deployments", revision);
-  const integration = useData<{project:string|null; rollback:boolean}>("/management/integration",revision);
+  const integration = useData<{project:string|null; rollback:boolean; deploy:boolean; catalog?:Candidate[]}>("/management/integration",revision);
   const current = releases.data?.find(r => r.project_id === integration.data?.project && r.environment === "staging");
-  return <section className={panel}>{toolbar}<h2 className="font-semibold">Release history</h2>
+  return <section className={panel}>{toolbar}<h2 className="font-semibold">Staging applications</h2>
+    {integration.data?.catalog?.map(c => <article key={c.key} className="space-y-2 border-t py-3">
+      <h3>{c.name} · {c.registered ? "Registered" : "Awaiting registration"}</h3>
+      <p>{c.repository} · {c.commit}</p><p>{c.image}</p>
+      <details><summary>Validation evidence</summary>SHA-256 {c.validation}</details>
+      {user && user.role !== "viewer" && <button className={btn} disabled={busy || !!releases.error ||
+        !releases.data || (c.registered && (!integration.data?.deploy || ["queued","running","rolling_back"].includes(current?.status ?? "")))}
+        onClick={() => {
+          const action = c.registered ? "deploy" : "register";
+          if (confirm("Approve "+action+" for "+c.name+" at "+c.commit+" in staging?"))
+            void run(() => api.post("/management/catalog/"+c.key+"/"+action,null,{params:{expected:current?.id}}));
+        }}>{c.registered ? "Approve deployment" : "Register application"}</button>}
+    </article>)}
+    <h2 className="font-semibold">Release history</h2>
     <p>{integration.error || (integration.data && (integration.data.project ? "Staging CI project "+integration.data.project : "No staging CI project configured for this account."))}</p>
     {releases.error || (releases.data?.length === 0 && "No releases recorded.")}
     {releases.data?.map(r => <article key={r.id} className="space-y-2 border-t py-3">
       <h3 className="font-semibold">{r.version} · {r.environment} · {r.status}</h3>
+      {r.project_id === integration.data?.project && r.environment === "staging" &&
+        integration.data.catalog?.filter(c => c.key === r.version).map(c => <p key={c.key}>{c.name} · {c.commit}</p>)}
       <p>Project {r.project_id} · Release {r.id}</p>
       <p>Recorded {stamp(r.created_at)} {r.deployed_at && " · Deployed "+stamp(r.deployed_at)}</p>
       {user?.role !== "viewer" && current && r.project_id === current.project_id && r.environment === "staging" &&

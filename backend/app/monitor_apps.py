@@ -13,7 +13,7 @@ def collect(db):
     for row in rows:
         matches = [t for t in catalog if t.project == row.project_id
                    and row.resource_name == t.service + ":" + t.runtime]
-        healthy = len(matches) == 1 and probe(matches[0].health).get("container_id") == matches[0].runtime
+        healthy = len(matches) == 1 and matches[0].matches(probe(matches[0].health))
         save_sample(db, row, healthy, None)
         db.commit()
 

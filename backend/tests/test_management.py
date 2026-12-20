@@ -85,3 +85,69 @@ def test_monitor(client, workspace, monkeypatch):
     assert client.put(path,json=payload).status_code == 200
     assert client.put(path,json=payload).status_code == 409
     assert client.put(path,json=dict(role="admin",expected="devops_engineer")).status_code == 403
+
+
+def test_salon_approval(client, workspace, monkeypatch):
+    project, users = workspace
+    entry = dict(name="Aapka Salon", service="salon", repository="https://github.com/example/aapkasaloon",
+                 commit="a"*40, image="ghcr.io/example/aapkasaloon@sha256:"+"b"*64,
+                 validation="c"*64, profile="isolated-http-v1")
+    token = {"X-Release-Token": "x"*40}
+    for k, v in dict(RELEASE_PROJECT=str(project.id), RELEASE_TOKEN="x"*40,
+                     RELEASE_HEALTH_URL="https://example.invalid/health", RELEASE_DEPLOY="enabled",
+                     RELEASE_CATALOG=json.dumps([entry])).items():
+        monkeypatch.setenv(k, v)
+    base = "/api/management/"
+    key = client.get(base+"integration").json()["catalog"][0]["key"]
+    path = base+"catalog/"+key
+    assert client.post(path+"/deploy").status_code == 403
+    assert client.post(path+"/register").json()["registered"]
+    assert client.get("/api/deployments").json() == []
+    monkeypatch.setattr(ops, "stopped", lambda *_: True)
+    assert client.post(path+"/deploy").status_code == 403
+    monkeypatch.setattr(ops, "stopped", lambda *_: False)
+    assert client.post(path+"/deploy").json()["status"] == "queued"
+    assert client.post(path+"/deploy").status_code == 409
+    job = client.post(base+"ci/claim", headers=token).json()
+    assert job["candidate"] == entry and job["status"] == "running"
+    body = dict(id=str(uuid4()), version=key, status="deployed")
+    assert client.post(base+"ci", headers=token, json=body).status_code == 403
+    body["id"] = job["id"]
+    monkeypatch.setattr(ops, "probe", lambda _: {"version": entry["commit"], "service": entry["service"]})
+    assert client.post(base+"ci", headers=token, json=body).json()["status"] == "verified"
+    assert client.get("/api/deployments").json()[0]["version"] == key
+    monkeypatch.setenv("RELEASE_CATALOG", json.dumps([dict(entry, command="bad")]))
+    assert client.get(base+"integration").status_code == 503
+    app.dependency_overrides[get_current_user] = lambda: users[0]
+    assert client.get("/api/deployments").json() == []
+    assert client.get(base+"integration").json()["project"] is None
+    assert client.post(path+"/register").status_code in (403, 404)
+
+
+@pytest.mark.skipif(not __import__("os").getenv("SALON_TEST_RUNTIME"), reason="isolated GCP only")
+def test_isolated_salon(client, workspace, monkeypatch):
+    import os
+    from app.monitor_apps import collect
+    project, users = workspace
+    runtime = os.environ["SALON_TEST_RUNTIME"]
+    binding = dict(project=str(project.id), service="aapka-salon-api", runtime=runtime,
+                   health="http://salon:8012/api/health", hostname_version=os.environ["SALON_TEST_VERSION"])
+    monkeypatch.setenv("DOCKER_MONITORS", json.dumps([binding]))
+    path = "/api/management/applications"
+    assert client.post(f"{path}/{project.id}/aapka-salon-api/{runtime}").json()["status"] == "healthy"
+    with TestingSessionLocal() as db:
+        collect(db)
+    assert client.get(path).json()[0]["status"] == "healthy"
+    # Record the real isolated container as a legacy staging CI report in the test database only.
+    monkeypatch.setenv("RELEASE_PROJECT", str(project.id))
+    monkeypatch.setenv("RELEASE_TOKEN", "x"*40)
+    monkeypatch.setenv("RELEASE_HEALTH_URL", binding["health"])
+    release = dict(id=str(uuid4()), version=binding["hostname_version"], status="deployed")
+    response = client.post("/api/management/ci", json=release, headers={"X-Release-Token":"x"*40})
+    assert response.json()["status"] == "verified"
+    assert client.get("/api/deployments").json()[0]["version"] == binding["hostname_version"]
+    assert client.get("/api/monitoring/resources").json()[0]["resource_type"] == "docker_health"
+    app.dependency_overrides[get_current_user] = lambda: users[0]
+    assert client.get(path).json() == []
+    assert client.get("/api/deployments").json() == []
+    assert client.get("/api/monitoring/resources").json() == []

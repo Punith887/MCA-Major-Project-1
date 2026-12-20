@@ -41,3 +41,14 @@ it("uses only the catalog binding for registration",async () => {
   await userEvent.setup().click(await screen.findByText("Verify and register"));
   expect(api.post).toHaveBeenCalledWith("/management/applications/p/docs/abc");
 });
+
+it("shows a registered Salon separately from actual release history", async () => {
+  vi.mocked(api.get).mockImplementation(async path => ({data:path==="/deployments" ?
+    [{id:"r",version:"digest",project_id:"p",environment:"staging",status:"failed"}] :
+    {project:"p",deploy:false,catalog:[{name:"Aapka Salon",key:"digest",commit:"sha",registered:true}]}}));
+  render(<FeaturePage title="Deployments"/>);
+  await screen.findByText("Aapka Salon · Registered");
+  await screen.findByText("Aapka Salon · sha");
+  await screen.findByText("digest · staging · failed");
+  expect((screen.getByText("Approve deployment") as HTMLButtonElement).disabled).toBe(true);
+});
