@@ -1,15 +1,160 @@
-import { PagePlaceholder } from "../components/common/PagePlaceholder";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, getApiErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import type { User } from "../types/api";
+import type { MonitoringResource, ProjectRecord } from "../services/monitoring";
+import { changeControl, type Control } from "../services/remediation";
+import DemonstrationMode from "../components/DemonstrationMode";
 
-const descriptions: Record<string, string> = {
-  Logs: "Log ingestion, search, and incident correlation are planned for a later phase.",
-  "Predictive Analytics": "Risk prediction and historical model evaluation are planned for a later phase.",
-  "Knowledge Base": "Document ingestion, retrieval, and RAG answers are planned for a later phase.",
-  "Autonomous Operations": "No infrastructure actions are available in Phase 1. Future actions will require allowlists and approval.",
-  Deployments: "Deployment records are database-backed, but deployment integrations are not connected.",
-  "Audit Logs": "Audit events are recorded for supported account activity. Searchable audit views are planned for a later phase.",
-  Settings: "Account and platform administration workflows are planned for a later phase.",
-};
+const btn = "rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-blue-800 hover:bg-blue-50 disabled:opacity-50";
+const field = "rounded border border-slate-300 p-2 text-sm";
+const panel = "panel space-y-3 p-5 text-sm break-words";
+const stamp = (value: string) => new Date(value).toLocaleString();
 
-export function FeaturePage({ title }: { title: string }) {
-  return <PagePlaceholder title={title} description={descriptions[title] ?? "This section is not connected yet."} />;
+function useData<T>(path: string, revision: number) {
+  const [loaded, setLoaded] = useState<{path:string; revision:number; value:T}>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const ctl = new AbortController();
+    setError(""); setLoaded(undefined);
+    if (path) api.get<T>(path, {signal: ctl.signal}).then(r => {
+      if (!ctl.signal.aborted) setLoaded({path, revision, value:r.data});
+    }).catch(e => {
+      if (!ctl.signal.aborted) setError(getApiErrorMessage(e, "Unable to load data."));
+    });
+    return () => ctl.abort();
+  }, [path, revision]);
+  return {data: loaded?.path === path && loaded.revision === revision ? loaded.value : undefined, error};
+}
+
+function useActions() {
+  const [revision, refresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true); setError("");
+    try { await action(); refresh(n => n+1); }
+    catch (e) { setError(String(getApiErrorMessage(e, "Outcome unknown. Refresh before taking further action."))); }
+    finally { setBusy(false); }
+  }
+  return {revision, busy, run, toolbar: <div className="flex items-center gap-3">
+    <button className={btn} disabled={busy} onClick={() => {setError(""); refresh(n => n+1);}}>Refresh</button>
+    {error && <p role="alert" className="text-red-700">{error}</p>}</div>};
+}
+
+type Entry = {id: number; at: string; actor: string|null; actor_id: string|null; action: string; resource: string; kind: string; outcome: string|null};
+type Evidence = {id: string; proposal: string; mode: string; state: string; start: string; finish: string|null; samples: number; cycles: number[]; resource: string; actor: string};
+
+function Audit() {
+  const {revision, toolbar} = useActions();
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState<number[]>([]);
+  const events = useData<Entry[]>("/management/audit?"+query+(cursor.length ? "&before="+cursor.at(-1) : ""), revision);
+  const evidence = useData<Evidence[]>("/management/evidence", revision);
+  return <div className="space-y-4">{toolbar}
+    <section className={panel}><h2 className="font-semibold">Event history</h2>
+      <form className="flex flex-wrap gap-2" onSubmit={e => {
+        e.preventDefault(); const params = new URLSearchParams();
+        new FormData(e.currentTarget).forEach((v,k) => params.set(k,String(v)));
+        setQuery(params.toString()); setCursor([]);
+      }}>
+        <input className={field} aria-label="Search" name="q" maxLength={120} placeholder="Event, resource or ID"/>
+        <input className={field} aria-label="Actor" name="actor" placeholder="Actor name"/>
+        <input className={field} aria-label="Action" name="action" placeholder="Exact action"/>
+        <button className={btn}>Search</button>
+      </form>
+      {events.error || (events.data?.length === 0 && "No matching events.")}
+      {events.data?.map(r => <article className="border-t py-2" key={r.id}>
+        <strong>#{r.id} · {r.action}</strong> · {r.outcome ?? "Outcome unrecorded"}
+        <p>{stamp(r.at)} · {r.actor ?? (r.action.startsWith("ci_") || r.action === "rollback_claim" ? "CI" : r.action === "application_checked" ? "Scheduled monitor" : "Unattributed")} {r.actor_id}</p>
+        <p className="text-slate-500">{r.kind} {r.resource}</p>
+      </article>)}
+      {cursor.length > 0 && <button className={btn} onClick={() => setCursor(cursor.slice(0,-1))}>Newer</button>}
+      {events.data?.length === 50 && <button className={btn} onClick={() => setCursor([...cursor,events.data![49].id])}>Older</button>}
+    </section>
+    <section className={panel}><h2 className="font-semibold">Latest recovery evidence</h2>
+      {evidence.error || (evidence.data?.length === 0 && "No executions recorded.")}
+      {evidence.data?.map(e => <details key={e.id}><summary>{stamp(e.start)} · {e.mode} · {e.state}</summary>
+        <p>Execution {e.id} · Proposal {e.proposal}</p><p>Resource {e.resource} · Actor {e.actor}</p>
+        <p>Finished {e.finish ? stamp(e.finish) : "—"} · Health samples {e.samples} · Cycles {e.cycles.join(", ") || "—"}</p>
+      </details>)}
+    </section>
+  </div>;
+}
+
+type Release = {id:string; project_id:string; environment:string; version:string; status:string; created_at:string; deployed_at:string|null};
+function Releases() {
+  const {user} = useAuth();
+  const {revision, busy, run, toolbar} = useActions();
+  const releases = useData<Release[]>("/deployments", revision);
+  const integration = useData<{project:string|null; rollback:boolean}>("/management/integration",revision);
+  const current = releases.data?.find(r => r.project_id === integration.data?.project && r.environment === "staging");
+  return <section className={panel}>{toolbar}<h2 className="font-semibold">Release history</h2>
+    <p>{integration.error || (integration.data && (integration.data.project ? "Staging CI project "+integration.data.project : "No staging CI project configured for this account."))}</p>
+    {releases.error || (releases.data?.length === 0 && "No releases recorded.")}
+    {releases.data?.map(r => <article key={r.id} className="space-y-2 border-t py-3">
+      <h3 className="font-semibold">{r.version} · {r.environment} · {r.status}</h3>
+      <p>Project {r.project_id} · Release {r.id}</p>
+      <p>Recorded {stamp(r.created_at)} {r.deployed_at && " · Deployed "+stamp(r.deployed_at)}</p>
+      {user?.role !== "viewer" && current && r.project_id === current.project_id && r.environment === "staging" &&
+        (r.id === current.id ? ["verified","unverified"].includes(r.status) &&
+          <button className={btn} disabled={busy} onClick={() => run(() => api.post("/management/releases/"+r.id+"/verify"))}>Verify health</button> :
+          integration.data?.rollback && r.status === "verified" && !["queued","running","rolling_back"].includes(current.status) &&
+          <button className={btn} disabled={busy} onClick={() => {
+            if (confirm("Request staging rollback to "+r.version+" through CI?"))
+              void run(() => api.post("/management/releases/"+r.id+"/rollback",null,{params:{expected:current.id}}));
+          }}>Request rollback</button>)}
+    </article>)}
+  </section>;
+}
+
+type AppTarget = {id?:string; project:string; service:string; runtime:string; path?:string; status?:string; checked?:string};
+function Settings() {
+  const {user} = useAuth();
+  const {revision, busy, run, toolbar} = useActions();
+  const manage = user?.role === "admin" || user?.role === "devops_engineer";
+  const [selected, choose] = useState("");
+  const projects = useData<ProjectRecord[]>("/projects",revision);
+  const project = selected || projects.data?.[0]?.id || "";
+  const resources = useData<MonitoringResource[]>("/monitoring/resources",revision);
+  const apps = useData<AppTarget[]>("/management/applications",revision);
+  const users = useData<User[]>(user?.role === "admin" ? "/admin/users" : "",revision);
+  const control = useData<Control>(project ? "/remediation/projects/"+project+"/control" : "", revision);
+  const targets = apps.data?.filter(t => t.project === project);
+  return <div className="space-y-4">{toolbar}
+    <section className={panel}><h2 className="font-semibold">{user?.full_name} · {user?.role}</h2>
+      {projects.error || (projects.data?.length === 0 ? <Link className="underline" to="/monitoring">Create a project in Monitoring</Link> :
+        <select className={field} aria-label="Project" disabled={busy} value={project} onChange={e => choose(e.target.value)}>
+          {projects.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+      {control.error || (control.data && <div className="space-y-2">
+        <p>Emergency STOP {control.data.effective_disabled ? "active" : "inactive"} · Restart {control.data.actual_restart_enabled ? "enabled" : "off"}</p>
+        {manage && !control.data.disabled && <button className={btn} disabled={busy} onClick={() => run(() => changeControl(project,control.data!,true))}>Emergency disable</button>}
+        <Link className="ml-3 underline" to="/operations">Review recovery controls</Link>
+      </div>)}
+    </section>
+    {project && (resources.error || <DemonstrationMode key={project} resources={(resources.data ?? []).filter(r => r.project_id === project)} canManage={manage}/>)}
+    <section className={panel}><h2 className="font-semibold">Docker applications · monitoring only</h2>
+      {apps.error || (targets?.length === 0 && "No operator-approved health endpoints for this project.")}
+      {targets?.map(t => <div key={t.service+t.runtime} className="space-y-2 border-t py-2">
+        <strong>{t.service} {t.path} · {t.status ?? "Not registered"}</strong>
+        <p>Runtime {t.runtime}</p>{t.checked && <p>Last check {stamp(t.checked)}</p>}
+        {manage && t.path && <button className={btn} disabled={busy} onClick={() => run(() => api.post(
+          "/management/applications/"+project+"/"+t.service+"/"+t.runtime))}>{t.id ? "Check health" : "Verify and register"}</button>}
+      </div>)}
+    </section>
+    {user?.role === "admin" && <section className={panel}><h2 className="font-semibold">Access management</h2>
+      {users.error || users.data?.map(u => <div key={u.id} className="flex flex-wrap items-center justify-between gap-2">
+        <span>{u.email} · {u.role}</span>
+        {u.role !== "admin" && <button className={btn} disabled={busy} onClick={() => {
+          const role = u.role === "viewer" ? "devops_engineer" : "viewer";
+          if (confirm("Change "+u.email+" to "+role+"?")) void run(() => api.put("/management/users/"+u.id,{role,expected:u.role}));
+        }}>{u.role === "viewer" ? "Grant DevOps" : "Restrict to viewer"}</button>}
+      </div>)}
+    </section>}
+  </div>;
+}
+
+export function FeaturePage({title}: {title:"Deployments"|"Audit Logs"|"Settings"}) {
+  return title === "Deployments" ? <Releases/> : title === "Audit Logs" ? <Audit/> : <Settings/>;
 }

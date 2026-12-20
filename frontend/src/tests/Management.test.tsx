@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+import {cleanup, render, screen, waitFor} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {MemoryRouter} from "react-router-dom";
+import {afterEach, expect, it, vi} from "vitest";
+import {FeaturePage} from "../pages/FeaturePages";
+import {api} from "../services/api";
+
+vi.mock("../context/AuthContext", () => ({useAuth: () => ({user:{role:"devops_engineer"}})}));
+vi.mock("../services/api", () => ({api:{get:vi.fn(),post:vi.fn()},getApiErrorMessage:()=>"Failed"}));
+afterEach(() => {cleanup(); vi.resetAllMocks(); vi.restoreAllMocks();});
+
+it("filters persisted audit entries", async () => {
+  vi.mocked(api.get).mockResolvedValue({data:[]});
+  render(<FeaturePage title="Audit Logs"/>);
+  await screen.findByText("No matching events.");
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Actor"),"Dev");
+  await user.click(screen.getByText("Search"));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith(expect.stringContaining("actor=Dev"),expect.anything()));
+});
+
+it("requests one rollback against the displayed head only after confirmation",async () => {
+  vi.mocked(api.get).mockImplementation(async path => ({data:path==="/deployments" ?
+    ["head","previous"].map(id => ({id,version:id,project_id:"p",environment:"staging",status:"verified"}))
+    : {project:"p",rollback:true}}));
+  vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(<FeaturePage title="Deployments"/>);
+  const user = userEvent.setup();
+  const button = await screen.findByText("Request rollback");
+  await user.click(button);
+  expect(api.post).not.toHaveBeenCalled();
+  await user.click(button);
+  expect(api.post).toHaveBeenCalledExactlyOnceWith("/management/releases/previous/rollback",null,{params:{expected:"head"}});
+});
+
+it("uses only the catalog binding for registration",async () => {
+  vi.mocked(api.get).mockImplementation(async path => ({data:path==="/projects" ? [{id:"p",name:"Test"}] :
+    path==="/management/applications" ? [{project:"p",service:"docs",runtime:"abc",path:"/health"}] : []}));
+  render(<MemoryRouter><FeaturePage title="Settings"/></MemoryRouter>);
+  await userEvent.setup().click(await screen.findByText("Verify and register"));
+  expect(api.post).toHaveBeenCalledWith("/management/applications/p/docs/abc");
+});

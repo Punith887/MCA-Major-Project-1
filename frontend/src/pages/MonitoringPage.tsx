@@ -207,7 +207,7 @@ export default function MonitoringPage() {
                     <span className="rounded-lg bg-blue-50 p-2 text-blue-600"><Server size={15} /></span>
                     <div className="min-w-0 flex-1">
                       <p title={resource.resource_name} className="truncate text-sm font-medium text-slate-700">{formatResourceName(resource.resource_name)}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">{resource.resource_type === "docker_container" ? "Docker container" : "Prometheus job"} · {resource.environment}</p>
+                      <p className="mt-0.5 text-xs text-slate-400">{resource.resource_type === "docker_health" ? "Docker health endpoint" : resource.resource_type === "docker_container" ? "Docker container" : "Prometheus job"} · {resource.environment}</p>
                     </div>
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs capitalize text-slate-600">Recorded: {resource.status}</span>
                   </div>

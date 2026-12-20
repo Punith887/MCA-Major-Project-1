@@ -1,5 +1,5 @@
 import { DEPLOYMENT_LABEL } from "../../utils/deployment";
-import { Bell, LogOut, Menu, X } from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useAuth, useSignOutAndNavigate } from "../../context/AuthContext";
@@ -73,15 +73,6 @@ export function AppLayout() {
                 day: "numeric",
               }).format(new Date())}
             </span>
-            <button
-              type="button"
-              className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-              aria-label="Notifications (not connected)"
-              title="Notifications are not connected in Phase 1"
-            >
-              <Bell size={18} />
-              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-slate-300" />
-            </button>
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
             <div className="hidden text-right sm:block">
               <p className="max-w-36 truncate text-xs font-semibold text-slate-700">

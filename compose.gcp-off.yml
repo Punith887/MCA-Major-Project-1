@@ -1,0 +1,37 @@
+# Final overlay for a persistent, disabled installation. Never combine with live overrides.
+services:
+  minishop:
+    environment:
+      MINISHOP_DEMO_ENABLED: "false"
+      MINISHOP_SUSTAINED_DEMO_ENABLED: "false"
+      MINISHOP_DEMO_SOCKET_ENABLED: "false"
+      MINISHOP_CHECKOUT_DEMO_ENABLED: "false"
+  backend:
+    restart: unless-stopped
+    environment:
+      AUTONOMOUS_RECOVERY_ENABLED: "false"
+      REMEDIATION_RESTART_ENABLED: "false"
+      REMEDIATION_EMERGENCY_DISABLED: "true"
+      MINISHOP_DEMO_ENABLED: "false"
+      MINISHOP_SUSTAINED_DEMO_ENABLED: "false"
+      MINISHOP_DEMO_EMERGENCY_DISABLED: "true"
+      RELEASE_ROLLBACK: "disabled"
+  restart-broker:
+    restart: unless-stopped
+    environment:
+      ALLOW_MINISHOP_RESTART: "false"
+    volumes: !override
+      - ${RESTART_STATE_DIR:?Private persistent directory}:/var/lib/restart
+      - ${RESTART_CONTROL_DIR:?Operator stop directory}:/run/restart-control:ro
+    command:
+      - python
+      - -c
+      - |
+        import os
+        from pathlib import Path
+        if (not Path('/run/restart-control/STOP').is_file()
+            or os.environ.get('ALLOW_MINISHOP_RESTART') != 'false'
+            or Path('/run/restart/docker.sock').exists()
+            or Path('/var/run/docker.sock').exists()):
+            raise SystemExit('Unsafe boot configuration')
+        os.execlp('python', 'python', 'restart.py')

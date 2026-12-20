@@ -10,6 +10,7 @@ from app.api.routes import (
     auth,
     dashboard,
     deployments,
+    management,
     health,
     incidents,
     monitoring,
@@ -133,6 +134,7 @@ api_router.include_router(anomalies.router)
 api_router.include_router(incidents.router)
 api_router.include_router(simulations.router)
 api_router.include_router(deployments.router)
+api_router.include_router(management.router)
 api_router.include_router(admin.router)
 app.include_router(api_router)
 
