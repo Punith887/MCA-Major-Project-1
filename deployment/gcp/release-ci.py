@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 
 
-def isolated_config(candidate, evidence_dir):
+def isolated_config(candidate, evidence_dir, registry="ghcr.io"):
     """Consume only protected CI evidence, never a Compose file from the repository."""
     digest = candidate["validation"]
     if not re.fullmatch("[a-f0-9]{64}", digest) or candidate["profile"] != "isolated-http-v1":
@@ -24,7 +24,7 @@ def isolated_config(candidate, evidence_dir):
     repo = candidate["repository"]
     if (not re.fullmatch(r"https://github[.]com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+", repo)
             or not re.fullmatch("[0-9a-f]{40}", candidate["commit"])
-            or not re.fullmatch(re.escape(repo.lower().replace("https://github.com", "ghcr.io"))
+            or not re.fullmatch(re.escape(repo.lower().replace("https://github.com", registry))
                                 + "@sha256:[a-f0-9]{64}", candidate["image"])):
         raise ValueError("Invalid source")
     return {"services": {"application": {
@@ -42,6 +42,8 @@ def isolated_config(candidate, evidence_dir):
 
 def run(api, adapter, version=None):
     candidate = None
+    if version and os.getenv("CATALOG_SERVICE"):
+        raise ValueError("Catalog requires an owner claim")
     if version:
         key = str(uuid4())
         api.post("ci", json=dict(id=key, version=version, status="running")).raise_for_status()
@@ -63,15 +65,22 @@ def run(api, adapter, version=None):
         payload = json.dumps(candidate, separators=(",", ":"), ensure_ascii=False).encode()
         if hashlib.sha256(payload).hexdigest() != version:
             raise ValueError("Candidate mismatch")
-        # Only a protected, separately configured adapter may consume catalog jobs.
-        runner = os.environ["CATALOG_ADAPTER"]
-        if not os.path.isabs(runner):
-            raise ValueError("Require absolute catalog adapter path")
-        config = isolated_config(candidate, os.environ["VALIDATION_DIR"])
-        code = subprocess.run([runner, version], input=json.dumps(config).encode(), env={"PATH": "/usr/bin:/bin"},
-                              timeout=600, check=False).returncode
+        from catalog_adapter import activate
+        registry = os.environ.get("CATALOG_REGISTRY", "ghcr.io")
+        if registry not in ("ghcr.io", "127.0.0.1:15012"):
+            raise ValueError("Unsupported registry")
+        try:
+            config = isolated_config(candidate, os.environ["VALIDATION_DIR"], registry)
+            def authorize():
+                result = api.post(f"ci/{key}/authorize", params={"version": version})
+                return result.status_code == 200 and result.json().get("authorized") is True
+            activate(job, config, authorize)
+            code = 0
+        except (ValueError, FileNotFoundError) as exc:
+            print("Candidate refused:", type(exc).__name__)
+            code = 1
     else:
-        if not os.path.isabs(adapter):
+        if os.getenv("CATALOG_SERVICE") or not os.path.isabs(adapter):
             raise ValueError("Missing staging adapter")
         code = subprocess.run([adapter, version], env=env, timeout=600, check=False).returncode
     state = "deployed" if code == 0 else "failed"
@@ -89,7 +98,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     url = httpx.URL(os.environ["RELEASE_API"])
     adapter = os.getenv("STAGING_ADAPTER", "")
-    if url.scheme != "https" or not os.path.isabs(adapter or os.getenv("CATALOG_ADAPTER", "")):
+    if url.scheme != "https" or (options.version and not os.path.isabs(adapter)):
         raise SystemExit("Require HTTPS management API and absolute staging adapter path")
     with httpx.Client(base_url=url, timeout=15, trust_env=False,
                       headers={"X-Release-Token": os.environ["RELEASE_TOKEN"]}) as client:

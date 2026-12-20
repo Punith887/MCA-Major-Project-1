@@ -113,6 +113,13 @@ def test_salon_approval(client, workspace, monkeypatch):
     body = dict(id=str(uuid4()), version=key, status="deployed")
     assert client.post(base+"ci", headers=token, json=body).status_code == 403
     body["id"] = job["id"]
+    auth = base+"ci/"+job["id"]+"/authorize?version="+key
+    assert client.post(base+"ci", headers=token, json=body).status_code == 403
+    monkeypatch.setattr(ops, "stopped", lambda *_: True)
+    assert client.post(auth, headers=token).status_code == 403
+    monkeypatch.setattr(ops, "stopped", lambda *_: False)
+    assert client.post(auth, headers=token).status_code == 200
+    assert client.post(auth, headers=token).status_code == 409
     monkeypatch.setattr(ops, "probe", lambda _: {"version": entry["commit"], "service": entry["service"]})
     assert client.post(base+"ci", headers=token, json=body).json()["status"] == "verified"
     assert client.get("/api/deployments").json()[0]["version"] == key

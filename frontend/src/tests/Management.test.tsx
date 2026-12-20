@@ -52,3 +52,15 @@ it("shows a registered Salon separately from actual release history", async () =
   await screen.findByText("digest · staging · failed");
   expect((screen.getByText("Approve deployment") as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("requests the exact approved build for a second compatible service", async () => {
+  const candidate = {name:"Demo Reports",key:"approved",commit:"abc",registered:true,
+    repository:"https://github.com/example/reports", image:"ghcr.io/example/reports@sha256:test"};
+  vi.mocked(api.get).mockImplementation(async path => ({data:path==="/deployments" ? [] :
+    {project:"other",deploy:true,catalog:[candidate]}}));
+  vi.spyOn(window,"confirm").mockReturnValueOnce(true);
+  render(<FeaturePage title="Deployments"/>);
+  expect((await screen.findByText(candidate.repository)).getAttribute("href")).toBe(candidate.repository+"/commit/abc");
+  await userEvent.click(screen.getByText("Approve deployment"));
+  expect(api.post).toHaveBeenCalledWith("/management/catalog/approved/deploy",null,{params:{expected:undefined}});
+});

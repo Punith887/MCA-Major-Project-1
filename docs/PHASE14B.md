@@ -1,5 +1,7 @@
 # Phase 14B | 2026-12-20
 
+This is the initial checkpoint. See [the follow-up validation](PHASE14B-SALON.md) for the built-in adapter, application and isolated rollback results.
+
 Isolated monitoring PASS. Live onboarding and delivery BLOCKED. Base checkpoint 56fd1b7 stays in history. Production still runs the Phase 14A images.
 
 ## Provenance and scope

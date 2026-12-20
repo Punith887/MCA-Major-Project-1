@@ -92,9 +92,14 @@ function Releases() {
   const integration = useData<{project:string|null; rollback:boolean; deploy:boolean; catalog?:Candidate[]}>("/management/integration",revision);
   const current = releases.data?.find(r => r.project_id === integration.data?.project && r.environment === "staging");
   return <section className={panel}>{toolbar}<h2 className="font-semibold">Staging applications</h2>
+    {integration.data?.catalog?.length === 0 && <p>No approved GitHub builds for this staging project.</p>}
+    {!!integration.data?.catalog?.length && <p>Only operator-approved GitHub builds are available.
+      Registration does not deploy an image. Each staging change requires owner approval.</p>}
     {integration.data?.catalog?.map(c => <article key={c.key} className="space-y-2 border-t py-3">
       <h3>{c.name} · {c.registered ? "Registered" : "Awaiting registration"}</h3>
-      <p>{c.repository} · {c.commit}</p><p>{c.image}</p>
+      <p>Source <a className="underline" href={c.repository+"/commit/"+c.commit} target="_blank" rel="noreferrer">{c.repository}</a> · {c.commit}</p><p>{c.image}</p>
+      {current?.version === c.key && <p>Latest release status {current.status}</p>}
+      {c.registered && !integration.data?.deploy && <p>Deployment disabled by staging policy.</p>}
       <details><summary>Validation evidence</summary>SHA-256 {c.validation}</details>
       {user && user.role !== "viewer" && <button className={btn} disabled={busy || !!releases.error ||
         !releases.data || (c.registered && (!integration.data?.deploy || ["queued","running","rolling_back"].includes(current?.status ?? "")))}
@@ -116,7 +121,8 @@ function Releases() {
       {user?.role !== "viewer" && current && r.project_id === current.project_id && r.environment === "staging" &&
         (r.id === current.id ? ["verified","unverified"].includes(r.status) &&
           <button className={btn} disabled={busy} onClick={() => run(() => api.post("/management/releases/"+r.id+"/verify"))}>Verify health</button> :
-          integration.data?.rollback && r.status === "verified" && !["queued","running","rolling_back"].includes(current.status) &&
+          integration.data?.rollback && r.status === "verified" &&
+          (!integration.data.catalog?.length || integration.data.catalog.some(c => c.key === r.version && c.registered)) && !["queued","running","rolling_back"].includes(current.status) &&
           <button className={btn} disabled={busy} onClick={() => {
             if (confirm("Request staging rollback to "+r.version+" through CI?"))
               void run(() => api.post("/management/releases/"+r.id+"/rollback",null,{params:{expected:current.id}}));

@@ -1,0 +1,13 @@
+loki.source.file "salon" {
+  targets = [{ "__path__" = "/logs/app.log", "service_name" = "aapka-salon", "environment" = "isolated" }]
+  forward_to = [loki.process.salon.receiver]
+}
+loki.process "salon" {
+  stage.docker {}
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -259,7 +259,7 @@ class Candidate(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=64)
     repository: str = Field(pattern=r"^https://github[.]com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$")
     commit: str = Field(pattern=r"^[a-f0-9]{40}$")
-    image: str = Field(pattern=r"^ghcr[.]io/[a-z0-9_-]+/[a-z0-9_-]+@sha256:[a-f0-9]{64}$")
+    image: str = Field(pattern=r"^(ghcr[.]io|127[.]0[.]0[.]1:15012)/[a-z0-9_-]+/[a-z0-9_-]+@sha256:[a-f0-9]{64}$")
     validation: str = Field(pattern=r"^[a-f0-9]{64}$")
     profile: Literal["isolated-http-v1"]
 
@@ -273,7 +273,10 @@ def catalog():
         if len({(e.service, e.repository, e.name) for e in entries}) > 1:
             raise ValueError()
         for e in entries:
-            if e.image.split("@")[0] != e.repository.replace("https://github.com", "ghcr.io").lower():
+            registry = e.image.split("/")[0]
+            if registry != "ghcr.io" and os.getenv("ENVIRONMENT") != "test":
+                raise ValueError()
+            if e.image.split("@")[0] != e.repository.replace("https://github.com", registry).lower():
                 raise ValueError()
         return {e.key(): e for e in entries}
     except ValueError:
@@ -360,6 +363,10 @@ def report(body: Release, x_release_token: str = Header(""), db: Session = Depen
     elif (row != current or row.version != body.version or row.status not in ("running", "rolling_back")
           or body.status == "running"):
         raise HTTPException(409, "Stale or unexpected CI report")
+    if body.status == "deployed" and os.getenv("RELEASE_CATALOG"):
+        if not db.scalar(select(AuditLog.id).where(AuditLog.action == "switch_authorized",
+                                                   AuditLog.resource_id == str(body.id))):
+            raise HTTPException(403, "Switch authorization required")
     row.status = body.status
     if body.status == "deployed":
         row.deployed_at = datetime.now(timezone.utc)
@@ -434,3 +441,32 @@ def claim(x_release_token: str = Header(""), db: Session = Depends(get_db)):
     if entry:
         result["candidate"] = entry.model_dump()
     return result
+
+@router.post("/ci/{key}/authorize")
+def authorize(key: UUID, version: str, x_release_token: str = Header(""), db: Session = Depends(get_db)):
+    """Recheck the specific claim immediately before an isolated staging switch."""
+    ci_auth(x_release_token)
+    project = db.get(Project, ci_project(), with_for_update=True)
+    if not project:
+        raise HTTPException(404, "No CI project")
+    job = latest_release(db, project.id)
+    if (not job or job.id != key or job.version != version or version not in catalog()
+            or job.status not in ("running", "rolling_back")):
+        raise HTTPException(409, "Stale claim")
+    forward = job.status == "running"
+    request = db.scalar(select(AuditLog).where(
+        AuditLog.resource_id == str(key), AuditLog.user_id == project.owner_id,
+        AuditLog.action == ("deployment_requested" if forward else "rollback_requested")))
+    owner = db.get(User, project.owner_id)
+    allowed = deploy_enabled(db, project.id) if forward else rollback_enabled(db, project.id)
+    created = job.created_at.replace(tzinfo=timezone.utc) if not job.created_at.tzinfo else job.created_at
+    if (not allowed or not request or not registered(db, project, version) or not owner.is_active
+            or owner.role not in (UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)
+            or not 0 <= (datetime.now(timezone.utc) - created).total_seconds() <= 300):
+        raise HTTPException(403, "Owner approval unavailable")
+    if db.scalar(select(AuditLog.id).where(AuditLog.action == "switch_authorized",
+                                           AuditLog.resource_id == str(key))):
+        raise HTTPException(409, "Authorization already consumed")
+    event(db, None, "switch_authorized", "deployment", key, outcome=job.status)
+    db.commit()
+    return {"authorized": True}
