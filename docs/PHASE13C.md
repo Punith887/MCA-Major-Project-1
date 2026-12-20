@@ -1,6 +1,6 @@
 # Phase 13C sustained MiniShop demonstration
 
-Isolated validation passed. Production deployment and live execution require separate approvals. No change to the recovery policy, incident rule or detector interval.
+Isolated validation passed. [Live validation is BLOCKED](PHASE13C-LIVE-20261220.md). Further live attempts are deferred. No change to the recovery policy, incident rule or detector interval.
 
 ## Controls
 
@@ -34,3 +34,18 @@ The incident window includes 21 journeys and overlaps the manual subset. Latency
 ## Recorder
 
 Use tests/controlled_recovery/phase13c.py with a private events.jsonl and --approved-live-traffic only during an approved window. One synthetic journey per 5 s, at most 96, no retries. Create events.stop to stop the next request. Save cycle IDs, timestamps, proposal, execution health samples, broker receipt and watchdog events. Use synchronized Unix seconds in timeline.json for first_probe_500, first_detection (first positive cycle finished_at), admitted (execution started_at), new_epoch (health.started_at) and verified (successful execution finished_at). Run python phase13c.py events.jsonl --timeline timeline.json offline. Keep incomplete runs as raw evidence without a verified timestamp.
+
+## Supervised window readiness and owner procedure
+
+After a cold boot, allow up to 40 minutes for the read-only OFF barrier before preparation. Run `bash readiness2/barrier.sh off` without a shorter override. Prediction needs 30 valid samples spanning at least 29 minutes, gaps of at most 3 minutes and a latest sample at most 120 seconds old. Allow for the next scheduled five-minute cycle. Stage both the updated barrier and readiness_check.py together. Prepared readiness remains capped at 17 minutes.
+
+The GCP sustain release directory now uses readiness2. The tracked scripts in tests/controlled_recovery/readiness2 depend on the private release helpers and pinned window files on that host. The read-only readiness.py is staged as readiness_check.py. Keep the prior aborted window intact for audit. Do not reuse any previous start, grant, relay receipt or customer baseline.
+
+The off check never recreates services or arms a fault. After separate execution approval, the preparation watchdog starts before changing services. Recreate the backend and restart broker only, with physical STOP present and no relay socket. Bind logs to the new backend. The preparation command has a 20-minute hard timeout, including up to 17 minutes for worker warm-up. Persistent health failures abort after 120 seconds in the barrier. Require backend health, two distinct 5/5 rounds newer than the healthy observation, no target errors, live identity and broker pins, a disarmed fault, eligible owner, no outstanding grant, full budget and HTTP, prediction and ML successes since backend startup. Keep the existing 900-second ML cooldown when applicable.
+
+Collect a fresh healthy baseline only after approval. The separate 20-minute maximum window starts after the barrier and baseline. The watchdog reserves shutdown time. On failure, retain or reassert STOP and restore the disabled stack. No automatic restart retry.
+
+1. The signed-in project owner opens Monitoring and Autonomous Operations in separate tabs, confirms exclusive use and selects the pinned MiniShop resource. Wait for the supervised ready signal. Leave both fault and recovery controls untouched during preparation.
+2. Select Manual DevOps and wait for paused. Confirm synthetic traffic has started. On instruction, choose Start sustained checkout fault once and confirm. Do not send extra probes, run detection manually or repeat activation.
+3. Once manual errors and no execution are confirmed, select Intelligent AIOps. Refresh Autonomous Operations immediately. Check the project and resource UUID, then select Authorize one automatic restart once and confirm. The grant is tied to this mode revision. Do not use manual restart controls.
+4. If the identity is wrong, the grant is unavailable or an action is uncertain, stop the fault, use emergency disable and notify the supervisor. Do not retry. After closure verify STOP, disarmed status, no grant, no relay, restored bindings and healthy workers.
