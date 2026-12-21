@@ -1,0 +1,285 @@
+source,line,kind,definition
+frontend/src/App.tsx,17,component,function App() {
+frontend/src/App.tsx,20,Route,"<Route path=""/login"" element={<Login />} />"
+frontend/src/App.tsx,21,Route,"<Route path=""/register"" element={<Register />} />"
+frontend/src/App.tsx,22,Route,<Route element={<ProtectedRoute />}>
+frontend/src/App.tsx,23,Route,<Route element={<AppLayout />}>
+frontend/src/App.tsx,24,Route,<Route index element={<Dashboard />} />
+frontend/src/App.tsx,25,Route,"<Route path=""monitoring"" element={<MonitoringPage />} />"
+frontend/src/App.tsx,26,Route,"<Route path=""logs"" element={<LogsPage />} />"
+frontend/src/App.tsx,27,Route,"<Route path=""anomalies"" element={<AnomaliesPage />} />"
+frontend/src/App.tsx,28,Route,"<Route path=""predictions"" element={<PredictiveAnalyticsPage />} />"
+frontend/src/App.tsx,29,Route,"<Route path=""incidents"" element={<IncidentsPage />} />"
+frontend/src/App.tsx,30,Route,"<Route path=""ai-insights"" element={<AIInsightsPage />} />"
+frontend/src/App.tsx,31,Route,"<Route path=""knowledge"" element={<KnowledgeBasePage />} />"
+frontend/src/App.tsx,32,Route,"<Route path=""operations"" element={<AutonomousOperationsPage />} />"
+frontend/src/App.tsx,33,Route,"<Route path=""deployments"" element={<FeaturePage title=""Deployments"" />} />"
+frontend/src/App.tsx,34,Route,"<Route path=""audit"" element={<FeaturePage title=""Audit Logs"" />} />"
+frontend/src/App.tsx,35,Route,"<Route path=""settings"" element={<FeaturePage title=""Settings"" />} />"
+frontend/src/App.tsx,38,Route,"<Route path=""*"" element={<Navigate to=""/"" replace />} />"
+frontend/src/components/AIInsightResult.tsx,4,component,function References({ refs }: { refs: string[] }) {
+frontend/src/components/AIInsightResult.tsx,11,component,"function TextList({ title, items, empty }: { title: string; items: string[]; empty: string }) {"
+frontend/src/components/AIInsightResult.tsx,20,component,function AIInsightResult({ result }: { result: IncidentInsight }) {
+frontend/src/components/AutomaticDetection.tsx,17,component,"function AutomaticDetection({ resources, canManage = false }: { resources: MonitoringResource[]; canManage?: boolean }) {"
+frontend/src/components/AutomaticDetection.tsx,75,select,"<select className=""block w-full border p-2"" disabled={saving} value={resourceId} onChange={e => setSelected(e.target.value)}>"
+frontend/src/components/AutomaticDetection.tsx,88,input,"<input aria-label=""Detection interval"" type=""number"" min={15} max={300} value={interval} onChange={e => setIntervalValue(Number(e.target.val"
+frontend/src/components/AutomaticDetection.tsx,90,button,"<button className=""rounded bg-blue-600 px-3 py-2 text-white"" disabled={!canManage || saving || status.worker_enabled === false || !Number.is"
+frontend/src/components/AutomaticDetection.tsx,91,button,"<button className=""rounded border px-3 py-2"" disabled={!canManage || saving} onClick={() => void save(false)}>Disable saved preference</butt"
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,17,component,const PAGE_SIZE = 10;
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,30,component,function AutomaticPredictiveMonitoring() {
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,128,button,<button
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,207,button,<button
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,237,button,"<button disabled={saving || loading} onClick={() => void toggleMonitoring(resource.resource_id, false)}>"
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,315,button,<button
+frontend/src/components/AutomaticPredictiveMonitoring.tsx,330,button,<button
+frontend/src/components/common/LoadingScreen.tsx,1,component,"function LoadingScreen({ label = ""Loading your workspace..."" }: { label?: string }) {"
+frontend/src/components/ContainerMonitoring.tsx,7,component,"function ContainerMonitoring({ projectId, onRegistered }: {"
+frontend/src/components/ContainerMonitoring.tsx,71,select,"<select aria-label=""Container service"" value={service} onChange={(event) => setService(event.target.value)}>"
+frontend/src/components/ContainerMonitoring.tsx,88,button,"<button className=""rounded bg-blue-600 px-3 py-2 text-white disabled:opacity-50"" disabled={!projectId || saving} onClick={() => void registe"
+frontend/src/components/ContainerMonitoring.tsx,92,Link,"<Link to=""/anomalies"">View anomalies and run detection</Link><Link to=""/incidents"">View linked incidents</Link></div>"
+frontend/src/components/ContainerMonitoring.tsx,92,Link,"<Link to=""/incidents"">View linked incidents</Link></div>"
+frontend/src/components/dashboard/DemoMetricChart.tsx,15,component,function HostMetricChart({
+frontend/src/components/dashboard/HealthOverview.tsx,5,component,function HealthOverview({
+frontend/src/components/dashboard/MetricCard.tsx,3,component,function MetricCard({
+frontend/src/components/DemonstrationFault.tsx,15,component,"function DemonstrationFault({ resourceId, canManage }: { resourceId: string; canManage: boolean }) {"
+frontend/src/components/DemonstrationFault.tsx,46,button,"<button key={action} className=""rounded border px-3 py-2 disabled:opacity-50"""
+frontend/src/components/DemonstrationMode.tsx,26,component,"function ResourceMode({ resourceId, canManage }: { resourceId: string; canManage: boolean }) {"
+frontend/src/components/DemonstrationMode.tsx,93,button,"<button className=""rounded border px-3 py-2 disabled:opacity-50"" disabled={!canManage || !status || saving} onClick={() => void change(""manu"
+frontend/src/components/DemonstrationMode.tsx,94,button,"<button className=""rounded border px-3 py-2 disabled:opacity-50"" disabled={!canManage || !status || saving || status.configuration_conflict"
+frontend/src/components/DemonstrationMode.tsx,95,button,"<button className=""rounded border px-3 py-2 disabled:opacity-50"" disabled={!canManage || !status?.restore_available || saving || (status.ori"
+frontend/src/components/DemonstrationMode.tsx,101,component,"function DemonstrationMode({ resources, canManage }: { resources: MonitoringResource[]; canManage: boolean }) {"
+frontend/src/components/DemonstrationMode.tsx,110,select,"<select className=""block w-full border p-2"" value={resourceId} onChange={e => setSelected(e.target.value)}>"
+frontend/src/components/IncidentExplanation.tsx,11,component,function IncidentExplanation({ incidentId }: { incidentId: string }) {
+frontend/src/components/IncidentExplanation.tsx,22,button,"<button disabled={busy} onClick={() => void explain()} className=""text-sm text-blue-700"">{busy ? ""Preparing explanation..."" : ""Explain incid"
+frontend/src/components/IncidentSimulation.tsx,6,component,function IncidentSimulation({ incidentId }: { incidentId: string }) {
+frontend/src/components/IncidentSimulation.tsx,25,button,"<button disabled={busy} onClick={() => void request()} className=""text-sm text-blue-700"">Prepare simulation plan</button>"
+frontend/src/components/IncidentSimulation.tsx,31,input,"<input type=""checkbox"" checked={approved} onChange={(event) => setApproved(event.target.checked)} /> I approve this simulation plan.</label>"
+frontend/src/components/IncidentSimulation.tsx,32,button,"<button disabled={busy || !approved} onClick={() => void request(true)} className=""text-sm text-blue-700 disabled:opacity-50"">Approve and si"
+frontend/src/components/layout/AppLayout.tsx,23,component,function AppLayout() {
+frontend/src/components/layout/AppLayout.tsx,37,button,<button
+frontend/src/components/layout/AppLayout.tsx,50,button,<button
+frontend/src/components/layout/AppLayout.tsx,85,button,<button
+frontend/src/components/layout/ProtectedRoute.tsx,5,component,function ProtectedRoute() {
+frontend/src/components/layout/Sidebar.tsx,51,component,function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+frontend/src/components/layout/Sidebar.tsx,73,NavLink,<NavLink
+frontend/src/context/AuthContext.tsx,22,component,const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+frontend/src/context/AuthContext.tsx,24,component,function AuthProvider({ children }: { children: ReactNode }) {
+frontend/src/pages/AIInsightsPage.tsx,11,component,function AIInsightsPage() {
+frontend/src/pages/AIInsightsPage.tsx,103,button,"<button type=""button"" disabled={loading || busy} onClick={() => {"
+frontend/src/pages/AIInsightsPage.tsx,127,select,"<select id=""insight-incident"" value={selectedId} disabled={busy} onChange={(event) => selectIncident(event.target.value)}"
+frontend/src/pages/AIInsightsPage.tsx,141,button,"<button type=""button"" onClick={() => void generate()} disabled={!selected || busy || retrySeconds > 0}"
+frontend/src/pages/AIInsightsPage.tsx,147,Link,"<Link to=""/incidents"" className=""mt-4 inline-block text-xs font-semibold text-brand underline underline-offset-2"">Open incident management</"
+frontend/src/pages/AnomaliesPage.tsx,14,component,function AnomaliesPage() {
+frontend/src/pages/AnomaliesPage.tsx,78,select,<select
+frontend/src/pages/AnomaliesPage.tsx,96,button,<button
+frontend/src/pages/AutonomousOperationsPage.tsx,10,component,function AutonomousOperationsPage() {
+frontend/src/pages/AutonomousOperationsPage.tsx,90,select,"<select className={input} value={project} disabled={busy || stopping} onChange={e => { setProject(e.target.value); setResource(""""); setIncid"
+frontend/src/pages/AutonomousOperationsPage.tsx,90,button,"<button disabled={busy || loading || !project} onClick={() => { setError(""""); setRefresh(n => n + 1); }}>Refresh</button></div>"
+frontend/src/pages/AutonomousOperationsPage.tsx,100,button,"<button className=""rounded border px-3 py-2"" disabled={disabled || !data.control.autonomy.available}"
+frontend/src/pages/AutonomousOperationsPage.tsx,109,button,<button disabled={stopping} onClick={() => void emergencyStop()}>Emergency disable</button><button disabled={busy || !data.control.disabled}
+frontend/src/pages/AutonomousOperationsPage.tsx,109,button,"<button disabled={busy || !data.control.disabled} onClick={() => void mutate(() => changeControl(project, data.control, false), ""Project sto"
+frontend/src/pages/AutonomousOperationsPage.tsx,109,button,"<button disabled={busy} onClick={() => void mutate(() => reconcile(project), ""Expired running executions reconciled without retrying them."")"
+frontend/src/pages/AutonomousOperationsPage.tsx,111,form,"<form className=""panel space-y-3 p-4"" onSubmit={e => {"
+frontend/src/pages/AutonomousOperationsPage.tsx,117,select,"<select required className={input} value={resource} onChange={e => { setResource(e.target.value); setIncident(""""); setAlert(""""); }}><option"
+frontend/src/pages/AutonomousOperationsPage.tsx,118,select,"<select className={input} value={action} onChange={e => setAction(e.target.value as OperationAction)}>{Object.entries(labels).map(([id, labe"
+frontend/src/pages/AutonomousOperationsPage.tsx,119,select,"<select className={input} value={incident} onChange={e => setIncident(e.target.value)}><option value="""">None</option>{data.context.incidents"
+frontend/src/pages/AutonomousOperationsPage.tsx,120,select,"<select className={input} value={alert} onChange={e => setAlert(e.target.value)}><option value="""">None</option>{data.context.alerts.filter(a"
+frontend/src/pages/AutonomousOperationsPage.tsx,121,select,"<select className={input} value={article} onChange={e => setArticle(e.target.value)}><option value="""">None</option>{data.context.articles.ma"
+frontend/src/pages/AutonomousOperationsPage.tsx,122,button,"<button className=""primary-button px-4"" disabled={!resource || (!incident && !alert) || (action === ""minishop_restart"" && (!incident || !dat"
+frontend/src/pages/AutonomousOperationsPage.tsx,130,Link,"<Link className=""text-brand underline"" to={""/knowledge?article="" + encodeURIComponent(p.knowledge_article_id)}>Knowledge: {p.evidence.knowle"
+frontend/src/pages/AutonomousOperationsPage.tsx,135,input,"<input type=""checkbox"" disabled={busy} checked={confirmed === p.id} onChange={e => { setConfirmed(e.target.checked ? p.id : null); setReason"
+frontend/src/pages/AutonomousOperationsPage.tsx,136,input,"<input maxLength={500} className={input} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label><div className="""
+frontend/src/pages/AutonomousOperationsPage.tsx,137,button,"<button disabled={disabled || !reason.trim()} onClick={() => void mutate(() => decide(p, ""approve"", reason), ""Proposal approved; nothing exe"
+frontend/src/pages/AutonomousOperationsPage.tsx,137,button,"<button disabled={busy || !reason.trim()} onClick={() => void mutate(() => decide(p, ""reject"", reason), ""Proposal rejected."")}>Reject</butto"
+frontend/src/pages/AutonomousOperationsPage.tsx,138,button,"<button disabled={busy || !reason.trim()} onClick={() => void mutate(() => decide(p, ""cancel"", reason), ""Proposal cancelled."")}>Cancel propo"
+frontend/src/pages/AutonomousOperationsPage.tsx,139,button,"<button disabled={disabled} onClick={() => void run(p, true)}>Execute dry-run</button><button disabled={disabled || !data.control.readonly_e"
+frontend/src/pages/AutonomousOperationsPage.tsx,139,button,"<button disabled={disabled || !data.control.readonly_enabled || (p.action === ""minishop_restart"" && (!data.control.actual_restart_enabled ||"
+frontend/src/pages/AutonomousOperationsPage.tsx,145,button,<button disabled={busy || loading || offset === 0} onClick={() => setOffset(n => n - 20)}>Previous</button><button disabled={busy || loading
+frontend/src/pages/AutonomousOperationsPage.tsx,145,button,<button disabled={busy || loading || (data.proposals.length < 20 && data.executions.length < 20)} onClick={() => setOffset(n => n + 20)}>Nex
+frontend/src/pages/Dashboard.tsx,30,component,function Dashboard() {
+frontend/src/pages/Dashboard.tsx,188,component,function EmptyList({ message }: { message: string }) {
+frontend/src/pages/Dashboard.tsx,192,component,function RecentIncidents({ incidents }: { incidents: IncidentRecord[] }) {
+frontend/src/pages/Dashboard.tsx,197,Link,"<Link to=""/incidents"" className=""text-[11px] font-medium text-brand hover:text-blue-700"">View all</Link>"
+frontend/src/pages/Dashboard.tsx,219,component,function RecentDeployments({ deployments }: { deployments: DeploymentRecord[] }) {
+frontend/src/pages/Dashboard.tsx,224,Link,"<Link to=""/deployments"" className=""text-[11px] font-medium text-brand hover:text-blue-700"">View all</Link>"
+frontend/src/pages/FeaturePages.tsx,42,button,"<button className={btn} disabled={busy} onClick={() => {setError(""""); refresh(n => n+1);}}>Refresh</button>"
+frontend/src/pages/FeaturePages.tsx,64,component,function Audit() {
+frontend/src/pages/FeaturePages.tsx,72,form,"<form className=""flex flex-wrap gap-2"" onSubmit={e => {"
+frontend/src/pages/FeaturePages.tsx,77,input,"<input className={field} aria-label=""Search"" name=""q"" maxLength={120} placeholder=""Event, resource or ID""/>"
+frontend/src/pages/FeaturePages.tsx,78,input,"<input className={field} aria-label=""Actor"" name=""actor"" placeholder=""Actor name""/>"
+frontend/src/pages/FeaturePages.tsx,79,input,"<input className={field} aria-label=""Action"" name=""action"" placeholder=""Exact action""/>"
+frontend/src/pages/FeaturePages.tsx,80,input,"<input className={field} name=""project"" aria-label=""Project UUID"" placeholder=""Project UUID""/>"
+frontend/src/pages/FeaturePages.tsx,81,button,<button className={btn}>Search</button>
+frontend/src/pages/FeaturePages.tsx,85,button,<button className={btn} onClick={() => exportEvents(events.data!)}>Export page as CSV</button>}
+frontend/src/pages/FeaturePages.tsx,91,button,"<button className={btn} onClick={() => setCursor(cursor.slice(0,-1))}>Newer</button>}"
+frontend/src/pages/FeaturePages.tsx,92,button,"<button className={btn} onClick={() => setCursor([...cursor,events.data![49].id])}>Older</button>}"
+frontend/src/pages/FeaturePages.tsx,106,component,function Releases() {
+frontend/src/pages/FeaturePages.tsx,122,button,<button className={btn} disabled={busy || !!releases.error ||
+frontend/src/pages/FeaturePages.tsx,141,button,"<button className={btn} disabled={busy} onClick={() => run(() => api.post(""/management/releases/""+r.id+""/verify""))}>Verify health</button> :"
+frontend/src/pages/FeaturePages.tsx,144,button,<button className={btn} disabled={busy} onClick={() => {
+frontend/src/pages/FeaturePages.tsx,153,component,function Settings() {
+frontend/src/pages/FeaturePages.tsx,168,form,"<form className=""flex flex-wrap gap-2"" onSubmit={e => {"
+frontend/src/pages/FeaturePages.tsx,176,input,"<input className={field} name=""full_name"" required maxLength={120} defaultValue={user.full_name}/></label>"
+frontend/src/pages/FeaturePages.tsx,177,button,<button className={btn} disabled={busy}>Save profile</button>
+frontend/src/pages/FeaturePages.tsx,180,Link,"<Link className=""underline"" to=""/monitoring"">Create a project in Monitoring</Link> :"
+frontend/src/pages/FeaturePages.tsx,181,select,"<select className={field} aria-label=""Project"" disabled={busy} value={project} onChange={e => choose(e.target.value)}>"
+frontend/src/pages/FeaturePages.tsx,183,form,"<form key={record.id} className=""flex flex-wrap gap-2"" onSubmit={e => {"
+frontend/src/pages/FeaturePages.tsx,191,input,"<input className={field} name=""name"" required maxLength={160} defaultValue={record.name}/></label>"
+frontend/src/pages/FeaturePages.tsx,192,textarea,"<textarea className={field} name=""description"" maxLength={4000} defaultValue={record.description ?? """"}/></label>"
+frontend/src/pages/FeaturePages.tsx,193,button,<button className={btn} disabled={busy}>Save project</button>
+frontend/src/pages/FeaturePages.tsx,197,button,"<button className={btn} disabled={busy} onClick={() => run(() => changeControl(project,control.data!,true))}>Emergency disable</button>}"
+frontend/src/pages/FeaturePages.tsx,198,Link,"<Link className=""ml-3 underline"" to=""/operations"">Review recovery controls</Link>"
+frontend/src/pages/FeaturePages.tsx,207,button,<button className={btn} disabled={busy} onClick={() => run(() => api.post(
+frontend/src/pages/FeaturePages.tsx,214,button,<button className={btn} disabled={busy} onClick={() => {
+frontend/src/pages/FeaturePages.tsx,223,component,"function FeaturePage({title}: {title:""Deployments""|""Audit Logs""|""Settings""}) {"
+frontend/src/pages/IncidentsPage.tsx,62,component,function StatusBadge({ status }: { status: IncidentStatus }) {
+frontend/src/pages/IncidentsPage.tsx,72,component,function SeverityBadge({ severity }: { severity: IncidentSeverity }) {
+frontend/src/pages/IncidentsPage.tsx,82,component,"function DetailRow({ label, value }: { label: string; value: string }) {"
+frontend/src/pages/IncidentsPage.tsx,93,component,function IncidentsPage() {
+frontend/src/pages/IncidentsPage.tsx,180,button,<button
+frontend/src/pages/IncidentsPage.tsx,226,select,"<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as FilterValue<IncidentStatus>)} className=""rounded-lg"
+frontend/src/pages/IncidentsPage.tsx,233,select,"<select value={severityFilter} onChange={(event) => setSeverityFilter(event.target.value as FilterValue<IncidentSeverity>)} className=""round"
+frontend/src/pages/IncidentsPage.tsx,255,button,<button
+frontend/src/pages/IncidentsPage.tsx,306,button,"<button type=""button"" onClick={() => void handleMutation(selectedIncident, ""acknowledge"")} disabled={actionId === selectedIncident.id} class"
+frontend/src/pages/IncidentsPage.tsx,307,button,"<button type=""button"" onClick={() => void handleMutation(selectedIncident, ""resolve"")} disabled={actionId === selectedIncident.id} className"
+frontend/src/pages/KnowledgeBasePage.tsx,16,component,"function Editor({ article, incidents, busy, onSave, onCancel }: {"
+frontend/src/pages/KnowledgeBasePage.tsx,31,form,"<form onSubmit={submit} className=""space-y-4"" aria-label=""Article editor"">"
+frontend/src/pages/KnowledgeBasePage.tsx,35,textarea,"<textarea required maxLength={key === ""title"" ? 200 : 4000} rows={key === ""title"" ? 1 : 3} className={inputClass}"
+frontend/src/pages/KnowledgeBasePage.tsx,39,input,"<input type=""checkbox"" checked={value.incident_ids.includes(i.id)}"
+frontend/src/pages/KnowledgeBasePage.tsx,43,textarea,"<textarea className={inputClass} maxLength={4000} value={value.verified_outcome} onChange={e => setValue({ ...value, verified_outcome: e.tar"
+frontend/src/pages/KnowledgeBasePage.tsx,47,textarea,"<textarea required className={inputClass} maxLength={4000} value={value.outcome_evidence} onChange={e => setValue({ ...value, outcome_eviden"
+frontend/src/pages/KnowledgeBasePage.tsx,48,select,"<select required className={inputClass} value={value.outcome_incident_id ?? """"} onChange={e => setValue({ ...value, outcome_incident_id: e.t"
+frontend/src/pages/KnowledgeBasePage.tsx,52,input,"<input type=""checkbox"" checked={!!value.runbook} onChange={e => setValue({ ...value, runbook: e.target.checked ? { prerequisites: """", steps:"
+frontend/src/pages/KnowledgeBasePage.tsx,56,textarea,"<textarea required className={inputClass} maxLength={4000} value={value.runbook![key]} onChange={e => setValue({ ...value, runbook: { ...val"
+frontend/src/pages/KnowledgeBasePage.tsx,57,textarea,<textarea required className={inputClass} value={steps} onChange={e => setSteps(e.target.value)} /></label>
+frontend/src/pages/KnowledgeBasePage.tsx,59,button,"<button className=""primary-button px-4"" type=""submit"">{busy ? ""Saving..."" : ""Save article""}</button>"
+frontend/src/pages/KnowledgeBasePage.tsx,60,button,"<button className=""ml-3 text-sm underline"" type=""button"" onClick={onCancel}>Cancel</button>"
+frontend/src/pages/KnowledgeBasePage.tsx,65,component,function KnowledgeBasePage() {
+frontend/src/pages/KnowledgeBasePage.tsx,135,select,"<select className={inputClass} value={project} onChange={e => { setProject(e.target.value); setSelected(null); setRelatedId(""""); setOffset(0"
+frontend/src/pages/KnowledgeBasePage.tsx,136,input,<input className={inputClass} maxLength={200} value={q} onChange={e => { setQ(e.target.value); setOffset(0); }} /></label>
+frontend/src/pages/KnowledgeBasePage.tsx,137,select,"<select className={inputClass} value={status} onChange={e => { setStatus(e.target.value); setOffset(0); }}><option value=""active"">Active</op"
+frontend/src/pages/KnowledgeBasePage.tsx,138,select,"<select className={inputClass} value={runbooks} onChange={e => { setRunbooks(e.target.value); setOffset(0); }}><option value=""all"">All artic"
+frontend/src/pages/KnowledgeBasePage.tsx,141,button,"<button className=""primary-button px-4"" disabled={busy || editing} onClick={() => { setSelected(null); setEditing(true); setNotice(""""); }}>N"
+frontend/src/pages/KnowledgeBasePage.tsx,145,button,"<button disabled={busy || editing} className=""block w-full rounded border p-3 text-left"" key={a.id} onClick={() => { setSelected(a); setNoti"
+frontend/src/pages/KnowledgeBasePage.tsx,146,button,<button disabled={!offset || loading || editing || busy} onClick={() => setOffset(n => n - 20)}>Previous</button><button disabled={articles.
+frontend/src/pages/KnowledgeBasePage.tsx,146,button,<button disabled={articles.length < 20 || loading || editing || busy} onClick={() => setOffset(n => n + 20)}>Next</button></div>
+frontend/src/pages/KnowledgeBasePage.tsx,156,button,<button disabled={busy} onClick={() => setEditing(true)}>Edit article</button><button disabled={busy} onClick={() => void archive()}>Archive
+frontend/src/pages/KnowledgeBasePage.tsx,156,button,<button disabled={busy} onClick={() => void archive()}>Archive article</button></div>}
+frontend/src/pages/KnowledgeBasePage.tsx,160,select,"<select className={inputClass} value={relatedId} onChange={e => setRelatedId(e.target.value)}><option value="""">Select incident</option>{scop"
+frontend/src/pages/KnowledgeBasePage.tsx,161,Link,"<Link to={`/knowledge?article=${encodeURIComponent(a.article_id)}`} className=""text-xs text-brand underline"">Open article</Link></div>)}</di"
+frontend/src/pages/Login.tsx,8,component,function Login() {
+frontend/src/pages/Login.tsx,37,Link,"<Link to=""/register"" className=""font-semibold text-brand hover:text-blue-700"">Create an account</Link></>}"
+frontend/src/pages/Login.tsx,39,form,"<form className=""space-y-5"" onSubmit={handleSubmit}>"
+frontend/src/pages/Login.tsx,43,input,"<input type=""email"" autoComplete=""email"" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder=""you@example."
+frontend/src/pages/Login.tsx,49,input,"<input type={showPassword ? ""text"" : ""password""} autoComplete=""current-password"" required value={password} onChange={(event) => setPassword("
+frontend/src/pages/Login.tsx,50,button,"<button type=""button"" className=""text-slate-400 hover:text-slate-600"" onClick={() => setShowPassword((value) => !value)} aria-label={showPas"
+frontend/src/pages/Login.tsx,53,button,"<button type=""submit"" disabled={submitting} className=""primary-button w-full"">"
+frontend/src/pages/Login.tsx,62,component,function AuthShell({
+frontend/src/pages/LogsPage.tsx,23,component,function LogsPage() {
+frontend/src/pages/LogsPage.tsx,37,button,<button
+frontend/src/pages/LogsPage.tsx,54,component,function AdminLogsPage() {
+frontend/src/pages/LogsPage.tsx,149,select,"<select className=""input-wrap w-full bg-white text-sm"" value={minutes} onChange={(event) => { setMinutes(Number(event.target.value)); setEve"
+frontend/src/pages/LogsPage.tsx,150,button,"<button type=""button"" className=""rounded-lg border px-4 py-2 text-sm"" onClick={() => { setSeverity(""ALL""); setCategory(""ALL""); setSearch("""")"
+frontend/src/pages/LogsPage.tsx,151,select,"<select className=""input-wrap w-full bg-white text-sm"" value={projectId} onChange={(event) => setProjectId(event.target.value)}>{projects.ma"
+frontend/src/pages/LogsPage.tsx,152,select,"<select className=""input-wrap w-full bg-white text-sm"" value={source} onChange={(event) => setSource(event.target.value as ""backend"" | ""mini"
+frontend/src/pages/LogsPage.tsx,153,select,"<select className=""input-wrap w-full bg-white text-sm"" value={category} onChange={(event) => setCategory(event.target.value)}><option value="
+frontend/src/pages/LogsPage.tsx,154,select,"<select className=""input-wrap w-full bg-white text-sm"" value={severity} onChange={(event) => setSeverity(event.target.value as LogSeverity |"
+frontend/src/pages/LogsPage.tsx,155,input,"<input className=""min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"" value={search} onChange={(event) => setSearch(event.target.va"
+frontend/src/pages/LogsPage.tsx,156,button,"<button className=""inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opa"
+frontend/src/pages/LogsPage.tsx,170,component,"function Summary({ label, value, tone = ""text-ink"" }: { label: string; value: number; tone?: string }) {"
+frontend/src/pages/MonitoringPage.tsx,18,component,function MonitoringPage() {
+frontend/src/pages/MonitoringPage.tsx,114,form,"<form onSubmit={handleCreateProject} className=""panel space-y-4 p-5"">"
+frontend/src/pages/MonitoringPage.tsx,122,input,<input
+frontend/src/pages/MonitoringPage.tsx,131,button,<button
+frontend/src/pages/MonitoringPage.tsx,140,form,"<form onSubmit={handleRegisterResource} className=""panel space-y-4 p-5"">"
+frontend/src/pages/MonitoringPage.tsx,148,select,<select
+frontend/src/pages/MonitoringPage.tsx,167,input,<input
+frontend/src/pages/MonitoringPage.tsx,176,button,<button
+frontend/src/pages/PredictiveAnalyticsPage.tsx,54,component,function RiskBadge({ risk }: { risk: ForecastRisk }) {
+frontend/src/pages/PredictiveAnalyticsPage.tsx,62,component,function DataQualityPanel({
+frontend/src/pages/PredictiveAnalyticsPage.tsx,139,component,function IntelligentRecommendationsPanel({
+frontend/src/pages/PredictiveAnalyticsPage.tsx,222,component,function PredictiveAlertsPanel({
+frontend/src/pages/PredictiveAnalyticsPage.tsx,340,component,function MetricCard({
+frontend/src/pages/PredictiveAnalyticsPage.tsx,347,component,"const Icon = name === ""CPU"" ? Cpu : MemoryStick;"
+frontend/src/pages/PredictiveAnalyticsPage.tsx,348,component,const TrendIcon =
+frontend/src/pages/PredictiveAnalyticsPage.tsx,410,component,function PredictiveAnalyticsPage() {
+frontend/src/pages/PredictiveAnalyticsPage.tsx,512,select,<select
+frontend/src/pages/PredictiveAnalyticsPage.tsx,532,button,<button
+frontend/src/pages/Register.tsx,9,component,function Register() {
+frontend/src/pages/Register.tsx,54,form,"<form className=""space-y-4"" onSubmit={handleSubmit}>"
+frontend/src/pages/Register.tsx,57,input,"<input autoComplete=""name"" required minLength={2} maxLength={120} value={fullName} onChange={(event) => setFullName(event.target.value)} pla"
+frontend/src/pages/Register.tsx,58,input,"<input type=""email"" autoComplete=""email"" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder=""you@example."
+frontend/src/pages/Register.tsx,59,input,"<input type={showPassword ? ""text"" : ""password""} autoComplete=""new-password"" required minLength={12} value={password} onChange={(event) => s"
+frontend/src/pages/Register.tsx,59,button,"<button type=""button"" className=""text-slate-400 hover:text-slate-600"" onClick={() => setShowPassword((value) => !value)} aria-label={showPas"
+frontend/src/pages/Register.tsx,60,input,"<input type=""password"" autoComplete=""new-password"" required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.val"
+frontend/src/pages/Register.tsx,62,button,"<button type=""submit"" disabled={submitting} className=""primary-button w-full"">{submitting ? ""Creating account..."" : ""Create account""}</butto"
+frontend/src/pages/Register.tsx,64,Link,"<Link to=""/login"" className=""font-semibold text-brand hover:text-blue-700"">Sign in</Link></div>"
+backend/app/api/routes/admin.py,13,endpoint,router.get('/users') list_users
+backend/app/api/routes/anomalies.py,27,endpoint,router.get('') list_anomalies
+backend/app/api/routes/anomalies.py,59,endpoint,router.post('/detect') run_detection
+backend/app/api/routes/auth.py,22,endpoint,router.post('/register') register
+backend/app/api/routes/auth.py,36,endpoint,router.post('/login') login
+backend/app/api/routes/auth.py,53,endpoint,router.get('/me') read_current_user
+backend/app/api/routes/automatic_detection.py,26,endpoint,router.get('/{resource_id}/automatic-detection') read_status
+backend/app/api/routes/automatic_detection.py,34,endpoint,router.post('/{resource_id}/automatic-detection') configure
+backend/app/api/routes/automatic_prediction.py,135,endpoint,router.get('/status') read_status
+backend/app/api/routes/automatic_prediction.py,160,endpoint,router.post('/config') configure
+backend/app/api/routes/automatic_prediction.py,194,endpoint,router.get('/alerts') read_alerts
+backend/app/api/routes/dashboard.py,20,endpoint,router.get('/overview') get_overview
+backend/app/api/routes/demonstration_mode.py,43,endpoint,router.post('/{resource_id}/demonstration-fault') fault_control
+backend/app/api/routes/demonstration_mode.py,118,endpoint,router.get('/{resource_id}/demonstration-mode') read_mode
+backend/app/api/routes/demonstration_mode.py,133,endpoint,router.post('/{resource_id}/demonstration-mode') write_mode
+backend/app/api/routes/deployments.py,16,endpoint,router.get('') list_deployments
+backend/app/api/routes/health.py,12,endpoint,router.get('/health') health_check
+backend/app/api/routes/incidents.py,29,endpoint,router.post('/{incident_id}/insights') insights
+backend/app/api/routes/incidents.py,46,endpoint,router.get('/{incident_id}/explanation') explanation
+backend/app/api/routes/incidents.py,58,endpoint,router.get('') list_incidents
+backend/app/api/routes/incidents.py,98,endpoint,router.post('/{incident_id}/acknowledge') acknowledge
+backend/app/api/routes/incidents.py,107,endpoint,router.post('/{incident_id}/resolve') resolve
+backend/app/api/routes/knowledge.py,22,endpoint,router.get('/articles') search
+backend/app/api/routes/knowledge.py,43,endpoint,router.get('/incidents/{incident_id}/related') related
+backend/app/api/routes/knowledge.py,48,endpoint,router.get('/articles/{article_id}') read
+backend/app/api/routes/knowledge.py,53,endpoint,router.post('/articles') create
+backend/app/api/routes/knowledge.py,58,endpoint,router.patch('/articles/{article_id}') edit
+backend/app/api/routes/knowledge.py,63,endpoint,router.post('/articles/{article_id}/archive') archive
+backend/app/api/routes/logs.py,106,endpoint,router.get('/logs') search_logs
+backend/app/api/routes/logs.py,117,endpoint,router.get('/logs/anomalies') log_anomalies
+backend/app/api/routes/logs.py,125,endpoint,router.post('/incidents/{incident_id}/log-evidence') attach_evidence
+backend/app/api/routes/logs.py,145,endpoint,router.get('/incidents/{incident_id}/log-evidence') read_evidence
+backend/app/api/routes/management.py,49,endpoint,router.put('/profile') update_profile
+backend/app/api/routes/management.py,65,endpoint,router.put('/projects/{pid}') update_project
+backend/app/api/routes/management.py,76,endpoint,router.get('/audit') audit
+backend/app/api/routes/management.py,129,endpoint,router.get('/evidence') evidence
+backend/app/api/routes/management.py,148,endpoint,router.put('/users/{uid}') change_role
+backend/app/api/routes/management.py,209,endpoint,router.get('/applications') applications
+backend/app/api/routes/management.py,229,endpoint,router.post('/applications/{project_id}/{service}/{runtime}') monitor
+backend/app/api/routes/management.py,343,endpoint,router.post('/catalog/{key}/{action}') approve
+backend/app/api/routes/management.py,369,endpoint,router.get('/integration') integration
+backend/app/api/routes/management.py,393,endpoint,router.post('/ci') report
+backend/app/api/routes/management.py,426,endpoint,router.post('/releases/{key}/verify') verify
+backend/app/api/routes/management.py,438,endpoint,router.post('/releases/{key}/rollback') rollback
+backend/app/api/routes/management.py,459,endpoint,router.post('/ci/claim') claim
+backend/app/api/routes/management.py,492,endpoint,router.post('/ci/{key}/authorize') authorize
+backend/app/api/routes/monitoring.py,26,endpoint,router.post('/resources/{resource_id}/http-detect') detect_minishop_http
+backend/app/api/routes/monitoring.py,47,endpoint,router.get('/container-metrics') get_container_metrics
+backend/app/api/routes/monitoring.py,62,endpoint,router.get('/host-metrics') get_host_metrics
+backend/app/api/routes/monitoring.py,114,endpoint,router.get('/resources') list_resources
+backend/app/api/routes/monitoring.py,129,endpoint,router.post('/container-resources') register_container_resource
+backend/app/api/routes/monitoring.py,169,endpoint,router.post('/resources') register_prometheus_resource
+backend/app/api/routes/predictions.py,26,endpoint,router.get('/host') get_host_predictions
+backend/app/api/routes/predictions.py,59,endpoint,router.get('/minishop') get_minishop_predictions
+backend/app/api/routes/projects.py,15,endpoint,router.get('') list_projects
+backend/app/api/routes/projects.py,29,endpoint,router.post('') create_project
+backend/app/api/routes/remediation.py,38,endpoint,router.get('/context') context
+backend/app/api/routes/remediation.py,53,endpoint,router.get('/proposals') proposals
+backend/app/api/routes/remediation.py,61,endpoint,router.post('/proposals') create
+backend/app/api/routes/remediation.py,66,endpoint,router.post('/proposals/{proposal_id}/decision') decision
+backend/app/api/routes/remediation.py,71,endpoint,router.post('/proposals/{proposal_id}/execute') execute
+backend/app/api/routes/remediation.py,76,endpoint,router.get('/executions') executions
+backend/app/api/routes/remediation.py,84,endpoint,router.get('/projects/{project_id}/control') control
+backend/app/api/routes/remediation.py,90,endpoint,router.post('/projects/{project_id}/control') change_control
+backend/app/api/routes/remediation.py,95,endpoint,router.post('/projects/{project_id}/reconcile') reconcile
+backend/app/api/routes/remediation.py,100,endpoint,router.post('/projects/{project_id}/autonomy') autonomy
+backend/app/api/routes/simulations.py,48,endpoint,router.get('/{incident_id}/simulation-plans') list_plans
+backend/app/api/routes/simulations.py,58,endpoint,router.post('/{incident_id}/simulation-plans') propose
+backend/app/api/routes/simulations.py,79,endpoint,router.post('/{incident_id}/simulation-plans/{plan_id}/approve') approve

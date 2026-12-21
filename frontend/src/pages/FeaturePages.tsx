@@ -43,8 +43,23 @@ function useActions() {
     {error && <p role="alert" className="text-red-700">{error}</p>}</div>};
 }
 
-type Entry = {id: number; at: string; actor: string|null; actor_id: string|null; action: string; resource: string; kind: string; outcome: string|null};
+type Entry = {project_id: string|null; id: number; at: string; actor: string|null; actor_id: string|null; action: string; resource: string; kind: string; outcome: string|null};
 type Evidence = {id: string; proposal: string; mode: string; state: string; start: string; finish: string|null; samples: number; cycles: number[]; resource: string; actor: string};
+
+function exportEvents(rows: Entry[]) {
+  const columns: (keyof Entry)[] = ["id","at","project_id","actor","actor_id","action","kind","resource","outcome"];
+  function quote(value: unknown) {
+    const text = String(value ?? "");
+    const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'"+text : text;
+    return '"'+safe.replaceAll('"','""')+'"';
+  }
+  const csv = [columns.join(","), ...rows.map(row => columns.map(k => quote(row[k])).join(","))].join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  link.download = "audit-"+rows[0].id+".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
 function Audit() {
   const {revision, toolbar} = useActions();
@@ -56,19 +71,22 @@ function Audit() {
     <section className={panel}><h2 className="font-semibold">Event history</h2>
       <form className="flex flex-wrap gap-2" onSubmit={e => {
         e.preventDefault(); const params = new URLSearchParams();
-        new FormData(e.currentTarget).forEach((v,k) => params.set(k,String(v)));
+        new FormData(e.currentTarget).forEach((v,k) => v && params.set(k,String(v)));
         setQuery(params.toString()); setCursor([]);
       }}>
         <input className={field} aria-label="Search" name="q" maxLength={120} placeholder="Event, resource or ID"/>
         <input className={field} aria-label="Actor" name="actor" placeholder="Actor name"/>
         <input className={field} aria-label="Action" name="action" placeholder="Exact action"/>
+        <input className={field} name="project" aria-label="Project UUID" placeholder="Project UUID"/>
         <button className={btn}>Search</button>
       </form>
       {events.error || (events.data?.length === 0 && "No matching events.")}
+      {!events.error && !events.data && <p role="status">Loading events...</p>}
+      {events.data && events.data.length > 0 && <button className={btn} onClick={() => exportEvents(events.data!)}>Export page as CSV</button>}
       {events.data?.map(r => <article className="border-t py-2" key={r.id}>
         <strong>#{r.id} · {r.action}</strong> · {r.outcome ?? "Outcome unrecorded"}
         <p>{stamp(r.at)} · {r.actor ?? (r.action.startsWith("ci_") || r.action === "rollback_claim" ? "CI" : r.action === "application_checked" ? "Scheduled monitor" : "Unattributed")} {r.actor_id}</p>
-        <p className="text-slate-500">{r.kind} {r.resource}</p>
+        <p className="text-slate-500">Project {r.project_id ?? "unlinked"} / {r.kind} {r.resource}</p>
       </article>)}
       {cursor.length > 0 && <button className={btn} onClick={() => setCursor(cursor.slice(0,-1))}>Newer</button>}
       {events.data?.length === 50 && <button className={btn} onClick={() => setCursor([...cursor,events.data![49].id])}>Older</button>}
@@ -83,7 +101,7 @@ function Audit() {
   </div>;
 }
 
-type Release = {id:string; project_id:string; environment:string; version:string; status:string; created_at:string; deployed_at:string|null};
+type Release = {diagnostic?:string|null; id:string; project_id:string; environment:string; version:string; status:string; created_at:string; deployed_at:string|null};
 type Candidate = {key:string; name:string; repository:string; commit:string; registered:boolean; image:string; validation:string};
 function Releases() {
   const {user} = useAuth();
@@ -116,7 +134,7 @@ function Releases() {
       <h3 className="font-semibold">{r.version} · {r.environment} · {r.status}</h3>
       {r.project_id === integration.data?.project && r.environment === "staging" &&
         integration.data.catalog?.filter(c => c.key === r.version).map(c => <p key={c.key}>{c.name} · {c.commit}</p>)}
-      <p>Project {r.project_id} · Release {r.id}</p>
+      {r.diagnostic && <p className="text-red-700">{r.diagnostic}</p>}<p>Project {r.project_id} · Release {r.id}</p>
       <p>Recorded {stamp(r.created_at)} {r.deployed_at && " · Deployed "+stamp(r.deployed_at)}</p>
       {user?.role !== "viewer" && current && r.project_id === current.project_id && r.environment === "staging" &&
         (r.id === current.id ? ["verified","unverified"].includes(r.status) &&
@@ -143,12 +161,37 @@ function Settings() {
   const apps = useData<AppTarget[]>("/management/applications",revision);
   const users = useData<User[]>(user?.role === "admin" ? "/admin/users" : "",revision);
   const control = useData<Control>(project ? "/remediation/projects/"+project+"/control" : "", revision);
+  const record = projects.data?.find(p => p.id === project);
   const targets = apps.data?.filter(t => t.project === project);
   return <div className="space-y-4">{toolbar}
     <section className={panel}><h2 className="font-semibold">{user?.full_name} · {user?.role}</h2>
+      {user && <form className="flex flex-wrap gap-2" onSubmit={e => {
+        e.preventDefault();
+        const full_name = new FormData(e.currentTarget).get("full_name");
+        void run(async () => {
+          await api.put("/management/profile",{full_name,expected:user.full_name});
+          window.location.reload();
+        });
+      }}>
+        <label>Display name <input className={field} name="full_name" required maxLength={120} defaultValue={user.full_name}/></label>
+        <button className={btn} disabled={busy}>Save profile</button>
+      </form>}
+      {!projects.data && !projects.error && <p role="status">Loading projects...</p>}
       {projects.error || (projects.data?.length === 0 ? <Link className="underline" to="/monitoring">Create a project in Monitoring</Link> :
         <select className={field} aria-label="Project" disabled={busy} value={project} onChange={e => choose(e.target.value)}>
           {projects.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+      {manage && record && <form key={record.id} className="flex flex-wrap gap-2" onSubmit={e => {
+        e.preventDefault();
+        const values = new FormData(e.currentTarget);
+        void run(() => api.put("/management/projects/"+record.id,{
+          name:values.get("name"), description:values.get("description") || null,
+          expected_name:record.name, expected_description:record.description
+        }));
+      }}>
+        <label>Project name <input className={field} name="name" required maxLength={160} defaultValue={record.name}/></label>
+        <label>Description <textarea className={field} name="description" maxLength={4000} defaultValue={record.description ?? ""}/></label>
+        <button className={btn} disabled={busy}>Save project</button>
+      </form>}
       {control.error || (control.data && <div className="space-y-2">
         <p>Emergency STOP {control.data.effective_disabled ? "active" : "inactive"} · Restart {control.data.actual_restart_enabled ? "enabled" : "off"}</p>
         {manage && !control.data.disabled && <button className={btn} disabled={busy} onClick={() => run(() => changeControl(project,control.data!,true))}>Emergency disable</button>}

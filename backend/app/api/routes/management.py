@@ -21,6 +21,7 @@ from app.models import AuditLog, Deployment, InfrastructureResource, Project, Us
 from app.models.infrastructure_resource import ResourceStatus
 from app.models.remediation import RemediationControl, RemediationExecution, RemediationProposal
 from app.models.user import UserRole
+from app.schemas.project import ProjectCreate, ProjectRead
 from app.schemas.deployment import DeploymentRead
 
 router = APIRouter(prefix="/management", tags=["operations"])
@@ -40,25 +41,65 @@ def owned(db, user, project_id):
     return project
 
 
+class ProfileEdit(BaseModel):
+    full_name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    expected: str
+
+
+@router.put("/profile")
+def update_profile(body: ProfileEdit, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    account = db.get(User, user.id, with_for_update=True, populate_existing=True)
+    if account.full_name != body.expected:
+        raise HTTPException(409, "Profile changed. Reload first.")
+    account.full_name = body.full_name.strip()
+    event(db, account, "profile_updated", "user", account.id, outcome="saved")
+    db.commit()
+    return {"full_name": account.full_name}
+
+
+class ProjectEdit(ProjectCreate):
+    expected_name: str
+    expected_description: str | None
+
+
+@router.put("/projects/{pid}", response_model=ProjectRead)
+def update_project(pid: UUID, body: ProjectEdit, user: User = Depends(operator), db: Session = Depends(get_db)):
+    project = owned(db, user, pid)
+    if (project.name, project.description) != (body.expected_name, body.expected_description):
+        raise HTTPException(409, "Project changed. Refresh first.")
+    project.name, project.description = body.name, body.description
+    event(db, user, "project_updated", "project", pid, outcome="saved")
+    db.commit()
+    return project
+
+
 @router.get("/audit")
 def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
-          before: int | None = None, user: User = Depends(get_current_user),
+          project: UUID | None = None, before: int | None = None, user: User = Depends(get_current_user),
           db: Session = Depends(get_db)):
-    projects = select(Project.id).where(Project.owner_id == user.id)
-    proposals = select(func.replace(cast(RemediationProposal.id, String), "-", "")).where(
-        RemediationProposal.project_id.in_(projects))
-    # SQLite stores UUIDs as hex while PostgreSQL formats them with separators.
+    from sqlalchemy import case
+    from app.models import Incident
+
     ref = func.replace(AuditLog.resource_id, "-", "")
-    resources = select(func.replace(cast(InfrastructureResource.id, String), "-", "")).where(
-        InfrastructureResource.project_id.in_(projects))
-    releases = select(func.replace(cast(Deployment.id, String), "-", "")).where(Deployment.project_id.in_(projects))
-    stmt = select(AuditLog, User.full_name).outerjoin(User, User.id == AuditLog.user_id)
+    def linked(model):
+        return select(model.project_id).where(
+            func.replace(cast(model.id, String), "-", "") == ref
+        ).correlate(AuditLog).scalar_subquery()
+
+    pid = case(
+        (AuditLog.resource_type == "project", select(Project.id).where(
+            func.replace(cast(Project.id, String), "-", "") == ref
+        ).correlate(AuditLog).scalar_subquery()),
+        (AuditLog.resource_type == "remediation", linked(RemediationProposal)),
+        (AuditLog.resource_type == "infrastructure_resource", linked(InfrastructureResource)),
+        (AuditLog.resource_type == "deployment", linked(Deployment)),
+        (AuditLog.resource_type == "incident", linked(Incident)))
+    stmt = select(AuditLog, User.full_name, pid).outerjoin(User, User.id == AuditLog.user_id)
     if user.role != UserRole.ADMIN:
-        stmt = stmt.where(or_(
-            AuditLog.user_id == user.id,
-            (AuditLog.resource_type == "remediation") & ref.in_(proposals),
-            (AuditLog.resource_type == "infrastructure_resource") & ref.in_(resources),
-            (AuditLog.resource_type == "deployment") & ref.in_(releases)))
+        stmt = stmt.where(or_(AuditLog.user_id == user.id,
+            pid.in_(select(Project.id).where(Project.owner_id == user.id))))
+    if project:
+        stmt = stmt.where(pid == project)
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if actor:
@@ -70,7 +111,7 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
     if before is not None:
         stmt = stmt.where(AuditLog.id < before)
     events = []
-    for row, name in db.execute(stmt.order_by(AuditLog.id.desc()).limit(50)):
+    for row, name, project_id in db.execute(stmt.order_by(AuditLog.id.desc()).limit(50)):
         details = row.details or {}
         outcome = details.get("outcome") or details.get("state")
         if not outcome and isinstance(details.get("enabled"), bool):
@@ -79,7 +120,7 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
             outcome = "STOP active" if details["disabled"] else "project STOP cleared"
         if not outcome and row.action.endswith(("_success", "_failure", "_failed")):
             outcome = row.action.split("_")[-1]
-        events.append(dict(id=row.id, at=row.created_at, actor=name, actor_id=row.user_id,
+        events.append(dict(project_id=project_id, id=row.id, at=row.created_at, actor=name, actor_id=row.user_id,
                            action=row.action, resource=row.resource_id, kind=row.resource_type,
                            outcome=outcome if isinstance(outcome, str) else None))
     return events
@@ -240,13 +281,18 @@ def ci_auth(token):
 def check_release(row):
     url = os.getenv("RELEASE_HEALTH_URL")
     if not url:
-        return "unverified"
+        return "unverified", "Health endpoint is not configured"
     body = probe(url)
+    if not body:
+        return "unverified", "Health endpoint did not return a valid healthy response"
     entry = catalog().get(row.version)
-    if entry:
-        return "verified" if (body.get("version") == entry.commit and
-                              body.get("service") == entry.service) else "unverified"
-    return "verified" if not os.getenv("RELEASE_CATALOG") and body.get("version") == row.version else "unverified"
+    if not entry and os.getenv("RELEASE_CATALOG"):
+        return "unverified", "Release is absent from the approved catalog"
+    if entry and body.get("service") != entry.service:
+        return "unverified", "Health response identifies a different service"
+    if body.get("version") != (entry.commit if entry else row.version):
+        return "unverified", "Health response does not match the requested version"
+    return "verified", None
 
 
 def stopped(db, pid):
@@ -367,11 +413,12 @@ def report(body: Release, x_release_token: str = Header(""), db: Session = Depen
         if not db.scalar(select(AuditLog.id).where(AuditLog.action == "switch_authorized",
                                                    AuditLog.resource_id == str(body.id))):
             raise HTTPException(403, "Switch authorization required")
+    diagnostic = "CI reported a failed release" if body.status == "failed" else None
     row.status = body.status
     if body.status == "deployed":
         row.deployed_at = datetime.now(timezone.utc)
-        row.status = check_release(row)
-    event(db, None, "ci_report", "deployment", row.id, outcome=row.status)
+        row.status, diagnostic = check_release(row)
+    event(db, None, "ci_report", "deployment", row.id, outcome=row.status, diagnostic=diagnostic)
     db.commit()
     return row
 
@@ -382,8 +429,8 @@ def verify(key: UUID, user: User = Depends(operator), db: Session = Depends(get_
     row = latest_release(db, project.id)
     if not row or row.id != key or row.status not in ("verified", "unverified"):
         raise HTTPException(409, "Only the latest completed release can be checked")
-    row.status = check_release(row)
-    event(db, user, "release_health", "deployment", key, outcome=row.status)
+    row.status, diagnostic = check_release(row)
+    event(db, user, "release_health", "deployment", key, outcome=row.status, diagnostic=diagnostic)
     db.commit()
     return row
 

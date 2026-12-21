@@ -10,6 +10,7 @@ class DeploymentRead(BaseModel):
     version: str
     environment: str
     status: str
+    diagnostic: str | None = None
     deployed_at: datetime | None
     created_at: datetime
 

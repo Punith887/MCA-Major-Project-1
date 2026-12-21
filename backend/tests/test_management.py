@@ -40,6 +40,7 @@ def test_staging(client, workspace, monkeypatch):
     first = report("one")
     second = report("two")
     assert first["status"] == "verified" and second["status"] == "unverified"
+    assert client.get("/api/deployments").json()[0]["diagnostic"] == "Health response does not match the requested version"
     path = "/api/management/releases/"+first["id"]+"/rollback?expected="+second["id"]
     with TestingSessionLocal() as db:
         db.add(RemediationControl(project_id=project.id, disabled=True))
@@ -158,3 +159,24 @@ def test_isolated_salon(client, workspace, monkeypatch):
     assert client.get(path).json() == []
     assert client.get("/api/deployments").json() == []
     assert client.get("/api/monitoring/resources").json() == []
+
+
+def test_settings_persistence_and_scope(client, workspace):
+    project, users = workspace
+    url = "/api/management/projects/" + str(project.id)
+    body = dict(name="new", description="saved", expected_name="test", expected_description=None)
+    assert client.put(url, json={**body, "name": " "}).status_code == 422
+    assert client.put(url, json=body).status_code == 200
+    assert client.put(url, json=body).status_code == 409
+    audit = "/api/management/audit?project=" + str(project.id)
+    assert client.get(audit).json()[0]["project_id"] == str(project.id)
+    profile = dict(full_name=" New Name ", expected=users[1].full_name)
+    assert client.put("/api/management/profile", json=profile).status_code == 200
+    with TestingSessionLocal() as db:
+        assert db.get(Project, project.id).description == "saved"
+        assert db.get(User, users[1].id).full_name == "New Name"
+    app.dependency_overrides[get_current_user] = lambda: users[2]
+    assert client.put(url, json=body).status_code == 403
+    assert client.get(audit).json() == []
+    app.dependency_overrides[get_current_user] = lambda: users[0]
+    assert client.put(url, json=body).status_code == 404
