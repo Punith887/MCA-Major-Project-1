@@ -24,7 +24,7 @@ def register_user(db: Session, payload: UserRegister) -> User:
     db.add(
         AuditLog(
             user_id=user.id,
-            action="user_registered",
+            action="user_registered", details={"actor_name":user.full_name, "actor_kind":"account"},
             resource_type="user",
             resource_id=str(user.id),
         )

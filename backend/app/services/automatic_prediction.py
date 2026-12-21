@@ -338,6 +338,7 @@ class AutomaticPredictor:
                     resource_type="infrastructure_resource",
                     resource_id=str(resource_id),
                     details={
+                        "actor_name": "Automatic predictor", "actor_kind": "worker",
                         "started_at": started,
                         "finished_at": self.clock(),
                         "result": result,

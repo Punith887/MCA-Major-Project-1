@@ -35,6 +35,7 @@ def get_current_user(
             detail="Invalid or expired authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    db.info["authenticated_actor"] = (user.id, user.full_name)
     return user
 
 

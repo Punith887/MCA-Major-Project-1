@@ -30,7 +30,9 @@ def latest(db, resource_id, actions):
 
 def preferences(db, resource_id):
     row = latest(db, resource_id, [CONFIG])
-    return row.details if row else {"enabled": False, "interval_seconds": 15}
+    if not row:
+        return {"enabled": False, "interval_seconds": 15}
+    return {key: row.details[key] for key in ("enabled", "interval_seconds")}
 
 
 def owned_resource(db, user, resource_id, *, lock=False):
@@ -135,6 +137,7 @@ class AutomaticDetector:
 
     def process(self, resource_id):
         with self.sessions() as db:
+            db.info["worker_actor"] = "Automatic HTTP detector"
             if db.get_bind().dialect.name == "postgresql":
                 db.execute(text("SET LOCAL lock_timeout = '5s'"))
             resource = db.scalar(select(InfrastructureResource).where(
@@ -191,6 +194,13 @@ class AutomaticDetector:
                             "config_revision": config_id}))
             db.commit()
             settings = get_settings()
+            if (action == SUCCESS and result.get("incident_id")
+                    and getattr(settings, "automatic_investigation_enabled", False)):
+                try:
+                    from app.services.investigation import submit
+                    submit(self.sessions, user_id, result["incident_id"], settings)
+                except Exception:
+                    log.warning("Advisory submission unavailable")
             if settings.autonomous_recovery_enabled and resource_id == settings.remediation_resource_id:
                 import asyncio
                 from app.services.autonomous_recovery import consider

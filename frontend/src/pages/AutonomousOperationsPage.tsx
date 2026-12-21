@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Comparison from "../components/Comparison";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -88,6 +89,11 @@ export default function AutonomousOperationsPage() {
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="flex items-end gap-4"><label className="flex-1">Project<select className={input} value={project} disabled={busy || stopping} onChange={e => { setProject(e.target.value); setResource(""); setIncident(""); setAlert(""); setArticle(""); setOffset(0); setError(""); }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button disabled={busy || loading || !project} onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh</button></div>
+    {user?.role === "admin" && <details className="panel p-4">
+      <summary className="cursor-pointer font-semibold">View isolated GCP comparison</summary>
+      <Comparison project="isolated" revision={refresh}/>
+    </details>}
+    {project && <Comparison key={project} project={project} revision={refresh}/> }
     {loading && <p role="status">Loading operations...</p>}
     {!loading && !project && <p>No projects available.</p>}
     {data && <>

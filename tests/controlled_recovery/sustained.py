@@ -93,6 +93,10 @@ with SessionLocal() as db:
     else:
         raise AssertionError("No initial scrape")
     worker = detector.AutomaticDetector(db.get_bind(), SessionLocal, source)
+    if os.environ.get("PAIR_TRIAL") == "1":
+        from paired import compare
+        compare(db, user, resource, s, worker, src, control, mode, arm, deny)
+        raise SystemExit(0)
     events = Path("/tmp/journeys.jsonl")
     thread = Thread(target=record, args=(events,), daemon=True)
     thread.start()

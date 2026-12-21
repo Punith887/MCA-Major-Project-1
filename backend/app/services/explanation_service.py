@@ -1,4 +1,4 @@
-"""Manual advisory generation. Legacy GET stays local-only; POST selects a provider."""
+"""Advisory generation shared by manual POST and the opt-in incident worker."""
 import asyncio
 import json
 import math
@@ -157,8 +157,8 @@ def _validate_content(raw, evidence, settings):
     return content
 
 
-async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=None, knowledge=None):
-    """Called only by manual POST. Fail closed without exposing provider exceptions."""
+async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=None, knowledge=None, log_counts=None):
+    """Fail closed without exposing provider exceptions."""
     base = explain_incident(incident, anomalies)
     evidence = [
         {"reference": f"E{index}", "observed_at": item["observed_at"], "metrics": item["metrics"]}
@@ -234,6 +234,9 @@ async def generate_insights(incident, anomalies, settings, *, gemini=None, gate=
                 # Only fixed metric topics leave the server; full references stay
                 # in the owner-authorized response, not in the cloud prompt.
                 context = []
+                if log_counts is not None:
+                    context.append({"recent_log_events": log_counts["total"],
+                                    "recent_log_http_5xx": log_counts["errors"]})
                 for article in (knowledge or {}).get("articles", [])[:5]:
                     words = set(re.findall(r"[a-z_]+", " ".join(
                         article[key][:400] for key in ("title", "symptoms", "causes")

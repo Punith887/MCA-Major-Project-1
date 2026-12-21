@@ -17,7 +17,7 @@ from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.core.permissions import require_roles
 from app.database.connection import get_db
-from app.models import AuditLog, Deployment, InfrastructureResource, Project, User
+from app.models import Incident, AuditLog, Deployment, InfrastructureResource, Project, User
 from app.models.infrastructure_resource import ResourceStatus
 from app.models.remediation import RemediationControl, RemediationExecution, RemediationProposal
 from app.models.user import UserRole
@@ -103,7 +103,6 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
           project: UUID | None = None, before: int | None = None, user: User = Depends(get_current_user),
           db: Session = Depends(get_db)):
     from sqlalchemy import case
-    from app.models import Incident
     from app.models.knowledge import KnowledgeArticle
 
     ref = func.replace(AuditLog.resource_id, "-", "")
@@ -122,10 +121,10 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
         (AuditLog.resource_type == "deployment", linked(Deployment)),
         (AuditLog.resource_type == "knowledge_article", linked(KnowledgeArticle)),
         (AuditLog.resource_type == "incident", linked(Incident)))
-    identity = func.coalesce(AuditLog.details["actor_name"].as_string(), User.full_name,
-        case((AuditLog.action == "application_checked", "Scheduled monitor"),
+    identity = func.coalesce(AuditLog.details["actor_name"].as_string(),
+        case(((AuditLog.action == "application_checked") & AuditLog.user_id.is_(None), "Scheduled monitor"),
              (AuditLog.action.in_(("ci_report", "rollback_claim", "switch_authorized", "deployment_claim")), "CI")))
-    stmt = select(AuditLog, identity, pid).outerjoin(User, User.id == AuditLog.user_id)
+    stmt = select(AuditLog, identity, pid)
     if user.role != UserRole.ADMIN:
         stmt = stmt.where(or_(AuditLog.user_id == user.id,
             pid.in_(select(Project.id).where(Project.owner_id == user.id))))
@@ -151,9 +150,9 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
             outcome = "STOP active" if details["disabled"] else "project STOP cleared"
         if not outcome and row.action.endswith(("_success", "_failure", "_failed")):
             outcome = row.action.split("_")[-1]
-        source = "current_account" if row.user_id else "system" if name else "unknown"
+        source = "system" if name else "unknown"
         if details.get("actor_name"):
-            source = "snapshot"
+            source = details.get("actor_kind", "snapshot")
         events.append(dict(project_id=project_id, id=row.id, at=row.created_at,
                            actor=name, actor_id=row.user_id, actor_source=source,
                            action=row.action, resource=row.resource_id, kind=row.resource_type,
@@ -554,3 +553,41 @@ def authorize(key: UUID, version: str, x_release_token: str = Header(""), db: Se
     event(db, None, "switch_authorized", "deployment", key, outcome=job.status)
     db.commit()
     return {"authorized": True}
+
+
+@router.get("/comparison/isolated")
+def archived_comparison(user: User = Depends(require_roles(UserRole.ADMIN))):
+    """Frozen test evidence is separate from every user's project history."""
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "evidence" / "comparison.json"
+    try:
+        return json.loads(path.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        raise HTTPException(503, "Isolated report unavailable.") from None
+
+
+@router.get("/comparison/{pid}")
+def comparison(pid: UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not db.scalar(select(Project.id).where(Project.id == pid, Project.owner_id == user.id)):
+        raise HTTPException(404, "Project not found")
+    trials = db.scalars(select(AuditLog).where(
+        AuditLog.action == "comparison_trial", AuditLog.resource_type == "project",
+        AuditLog.resource_id == str(pid)).order_by(AuditLog.id.desc()).limit(20))
+    results = []
+    for entry in trials:
+        info = entry.details
+        results.append(dict(id=entry.id, at=entry.created_at,
+            **{k: info[k] for k in ("mode", "batch", "detection_s", "recovery_s", "downtime_s",
+                "journeys", "checkout_attempts", "checkout_success", "checkout_ms", "interventions",
+                "execution", "incident", "samples", "first_probe_500", "verified")}))
+    events = db.execute(select(AuditLog).join(Incident,
+        func.replace(cast(Incident.id, String), "-", "") == func.replace(AuditLog.resource_id, "-", "")
+    ).where(Incident.project_id == pid, AuditLog.resource_type == "incident",
+            AuditLog.action == "investigation_completed").order_by(AuditLog.id.desc()).limit(10))
+    investigations = []
+    for (row,) in events:
+        item = dict(row.details)
+        if user.role != UserRole.ADMIN:
+            item.pop("logs", None)
+        investigations.append(dict(id=row.id, incident=row.resource_id, **item))
+    return {"trials":results, "investigations":investigations}

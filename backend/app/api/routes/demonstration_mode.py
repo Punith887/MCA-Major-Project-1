@@ -43,6 +43,20 @@ class FaultAction(BaseModel):
 @router.post("/{resource_id}/demonstration-fault")
 def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(operator),
                   db: Session = Depends(get_db), source=Depends(get_prometheus_client)):
+    try:
+        return dispatch_fault(resource_id, payload, user, db, source)
+    except HTTPException as error:
+        db.rollback()
+        if payload.action == "sustain" and owned_resource(db, user, resource_id):
+            db.add(AuditLog(user_id=user.id, action="demo_sustain_unconfirmed",
+                resource_type="infrastructure_resource", resource_id=str(resource_id),
+                details={"actor_name": user.full_name, "outcome": "unconfirmed",
+                         "status": error.status_code}))
+            db.commit()
+        raise
+
+
+def dispatch_fault(resource_id, payload, user, db, source):
     settings = get_settings()
     resource = owned_resource(db, user, resource_id)
     if resource is None or resource.id != settings.minishop_demo_resource_id:
@@ -76,7 +90,7 @@ def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(
         if payload.action in ("sustain", "activate", "probe", "stop"):
             # Persist intent before external I/O. A failed reply is never a success audit.
             db.add(AuditLog(user_id=user.id, action="demo_fault_requested", resource_type="infrastructure_resource",
-                            resource_id=str(resource.id), details={"action": payload.action}))
+                            resource_id=str(resource.id), details={"action": payload.action, "actor_name": user.full_name, "outcome": "requested"}))
             db.commit()
         if payload.action == "verify":
             status = demo_request(settings, "status")
@@ -93,6 +107,9 @@ def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(
                       "notice": "Probe recovery only; no incident resolution, checkout verification or restart is implied."}
         else:
             result = demo_request(settings, payload.action)
+            if payload.action == "sustain":
+                if not result.get("armed") or not demo_request(settings, "status").get("armed"):
+                    raise HTTPException(503, "Sustained activation unconfirmed. Check status or stop.")
         if payload.action == "stop":
             if result["armed"]:
                 raise HTTPException(503, "Stop was not confirmed.")
@@ -101,7 +118,7 @@ def fault_control(resource_id: UUID, payload: FaultAction, user: User = Depends(
             db.commit()
         elif payload.action != "status":
             db.add(AuditLog(user_id=user.id, action="demo_fault_observed", resource_type="infrastructure_resource",
-                            resource_id=str(resource.id), details={"action": payload.action, **result}))
+                            resource_id=str(resource.id), details={"action": payload.action, "actor_name": user.full_name, "outcome": "confirmed", **result}))
             db.commit()
         return {**result, "resource_id": str(resource.id), "action": payload.action,
                 "restart_available": False,

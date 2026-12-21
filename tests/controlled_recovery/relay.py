@@ -39,7 +39,8 @@ class Guard(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        if data and code != 204:
+            self.wfile.write(data)
 
     do_GET = do_POST = dispatch
 

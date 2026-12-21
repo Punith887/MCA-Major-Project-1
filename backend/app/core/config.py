@@ -65,6 +65,7 @@ class Settings(BaseSettings):
 
     local_explanation_model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9_.:-]*$")
     # POST insights only; the legacy GET explanation retains its local-only policy.
+    automatic_investigation_enabled: bool = False
     insight_provider: Literal["deterministic", "local", "gemini"] = "deterministic"
     gemini_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     gemini_api_key_file: str = ""

@@ -1,0 +1,127 @@
+{
+  "trials": [
+    {
+      "id": 13,
+      "batch": "4172a7a7-4c48-4abf-98b8-15a69b8a4ee2",
+      "mode": "manual",
+      "first_probe_500": 1797844471.4347367,
+      "detected": 1797844491.4746132,
+      "verified": 1797844532.4146059,
+      "detection_s": 20.039876461029053,
+      "recovery_s": 40.93999266624451,
+      "downtime_s": 19.999915838241577,
+      "incident": "c7249d15-5754-464b-ade7-a6c5deb23426",
+      "interventions": [
+        "detect",
+        "stop",
+        "resolve"
+      ],
+      "execution": null,
+      "samples": [
+        {
+          "counter": 1,
+          "process_start": 1797844452.278639,
+          "sample_time": 1797844501.995
+        },
+        {
+          "counter": 1,
+          "process_start": 1797844452.278639,
+          "sample_time": 1797844516.995
+        },
+        {
+          "counter": 1,
+          "process_start": 1797844452.278639,
+          "sample_time": 1797844531.995
+        }
+      ],
+      "journeys": 23,
+      "http_errors": 4,
+      "transport_errors": 0,
+      "checkout_attempts": 23,
+      "checkout_success": 19,
+      "checkout_ms": {
+        "50": 43.691,
+        "95": 46.672
+      },
+      "at": "2026-12-21T09:14:31.434737+00:00"
+    },
+    {
+      "id": 57,
+      "batch": "4172a7a7-4c48-4abf-98b8-15a69b8a4ee2",
+      "mode": "aiops",
+      "first_probe_500": 1797844583.5678668,
+      "detected": 1797844599.0522058,
+      "verified": 1797844682.319966,
+      "detection_s": 15.484338998794556,
+      "recovery_s": 83.26776027679443,
+      "downtime_s": 59.999982833862305,
+      "incident": "92ea37b9-cdcd-4110-8bcc-d029bb794d65",
+      "interventions": [],
+      "execution": "97fcc60b-cf87-4596-bc87-63e566ae2ecc",
+      "samples": [
+        {
+          "counter": 0,
+          "process_start": 1797844643.8369672,
+          "sample_time": 1797844651.995,
+          "http_status": 200,
+          "checkout_status": 200,
+          "up": 1
+        },
+        {
+          "counter": 0,
+          "process_start": 1797844643.8369672,
+          "sample_time": 1797844666.995,
+          "http_status": 200,
+          "checkout_status": 200,
+          "up": 1
+        },
+        {
+          "counter": 0,
+          "process_start": 1797844643.8369672,
+          "sample_time": 1797844681.998,
+          "http_status": 200,
+          "checkout_status": 200,
+          "up": 1
+        }
+      ],
+      "journeys": 23,
+      "http_errors": 10,
+      "transport_errors": 2,
+      "checkout_attempts": 21,
+      "checkout_success": 11,
+      "checkout_ms": {
+        "50": 44.742,
+        "95": 59.656
+      },
+      "at": "2026-12-21T09:16:23.567867+00:00"
+    }
+  ],
+  "investigations": [
+    {
+      "logs": {
+        "total": 6,
+        "errors": 3,
+        "truncated": false
+      },
+      "reason": null,
+      "outcome": "deterministic",
+      "summary": "MiniShop demo probe POST recorded 2 new HTTP 500 responses over 105.00 seconds. This counter does not establish an outage.",
+      "articles": [
+        "a8a3ad5d-8b44-4e08-91e7-861220fe2dc7"
+      ],
+      "evidence": [
+        {
+          "metrics": {
+            "counter": 3.0,
+            "http_500_delta": 2.0,
+            "window_seconds": 105.00200009346008,
+            "previous_counter": 1.0
+          },
+          "reference": "E1",
+          "observed_at": "2026-12-21T09:16:31.997000+00:00"
+        }
+      ],
+      "actor_name": "Automatic investigation"
+    }
+  ]
+}

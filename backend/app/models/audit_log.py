@@ -1,9 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import event, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import object_session, Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON, Uuid
 
 from app.database.base import Base
@@ -28,3 +28,17 @@ class AuditLog(Base):
     )
 
     user: Mapped["User | None"] = relationship(back_populates="audit_logs")
+
+
+@event.listens_for(AuditLog, "before_insert")
+def record_actor(mapper, connection, row):
+    """Capture authenticated request identity only. Ownership alone is not attribution."""
+    session = object_session(row)
+    if session is None:
+        return
+    actor = session.info.get("authenticated_actor")
+    worker = session.info.get("worker_actor")
+    if actor and actor[0] == row.user_id:
+        row.details = {**(row.details or {}), "actor_name":actor[1], "actor_kind":"account"}
+    elif worker:
+        row.details = {**(row.details or {}), "actor_name":worker, "actor_kind":"worker"}

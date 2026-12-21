@@ -85,6 +85,7 @@ class AutomaticML:
             return
         try:
             with self.sessions() as db:
+                db.info["worker_actor"] = "Automatic ML detector"
                 if db.get_bind().dialect.name != "postgresql":
                     return
                 db.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -150,4 +151,11 @@ class AutomaticML:
             db.add(cycle)
             db.commit()
         else:
-            persist_anomalies(db, uid, db.get(InfrastructureResource, rid), scored, cycle=cycle)
+            created, opened = persist_anomalies(db, uid, db.get(InfrastructureResource, rid), scored, cycle=cycle)
+            if opened and created and getattr(s, "automatic_investigation_enabled", False):
+                try:
+                    from app.services.investigation import submit
+                    submit(self.sessions, uid, created[-1].incident_id, s)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).warning("ML advisory submission unavailable")

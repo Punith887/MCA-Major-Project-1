@@ -15,11 +15,15 @@ interface Evidence {
 export default function DemonstrationFault({ resourceId, canManage }: { resourceId: string; canManage: boolean }) {
   const [result, setResult] = useState<Evidence | null>(null);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
   useEffect(() => () => { ++sequence.current; }, []);
   async function control(action: "sustain" | "activate" | "probe" | "stop" | "status" | "verify" | "detect") {
-    if (action === "sustain" && !window.confirm("Interrupt all MiniShop checkouts and fail private probes for up to 120 seconds?")) return;
+    if (action === "sustain" && !confirming) {
+      setResult(null); setError(""); setConfirming(true); return;
+    }
+    setConfirming(false);
     if (!canManage || (busy && action !== "stop")) return;
     const request = ++sequence.current;
     setBusy(true); setResult(null); setError("");
@@ -44,8 +48,15 @@ export default function DemonstrationFault({ resourceId, canManage }: { resource
       {([ ["detect", "Establish baseline / detect manually"], ["status", "Read fault status"], ["activate", "Arm for 60 seconds"], ["sustain", "Start sustained checkout fault"], ["probe", "Send one probe"],
         ["stop", "Stop fault"], ["verify", "Verify probe recovery"] ] as const).map(([action, label]) =>
         <button key={action} className="rounded border px-3 py-2 disabled:opacity-50"
-          disabled={!canManage || (busy && action !== "stop")} onClick={() => void control(action)}>{label}</button>)}
+          disabled={!canManage || (busy && action !== "stop") || (confirming && action === "sustain")} onClick={() => void control(action)}>{label}</button>)}
     </div>
+    {confirming && <div role="alert" className="space-y-2 rounded border border-red-500 p-3">
+      <p>Not activated. Confirm only in an authorized window. All MiniShop checkouts and private probes will fail for up to 120 seconds.</p>
+      <button className="rounded bg-red-700 px-3 py-2 text-white" disabled={busy || !canManage}
+        onClick={() => void control("sustain")}>Confirm checkout interruption</button>
+      <button className="ml-3 underline" onClick={() => setConfirming(false)}>Cancel</button>
+    </div>}
+    {busy && <p role="status">Awaiting controller confirmation...</p>}
     {error && <p role="alert">{error}</p>}
     {result && <div>
       {result.armed !== undefined && <p>Last confirmed armed state: {result.armed ? "armed" : "disarmed"}. Remaining at response: {result.expires_in_seconds ?? 0}s. Refresh status; this is not a live timer.</p>}
@@ -57,6 +68,6 @@ export default function DemonstrationFault({ resourceId, canManage }: { resource
     </div>}
     <p>Traditional: establish a baseline, then detect manually after the scrape. AIOps: wait for a verified automatic cycle. Stop, wait for a fresh scrape, then verify recovery.</p>
     <p><a className="underline" href="/incidents">Recorded incidents</a> · <a className="underline" href="/ai-insights">Actual advisory insights and fallback reasons</a> · <a className="underline" href="/operations">Recorded remediation proposals and execution evidence</a></p>
-    <p>No automatic resolution or remediation is claimed. Actual container restart remains disabled. HTTP-only incidents may have no linked AI measurements; that fallback is expected.</p>
+    <p>Fault confirmation does not authorize recovery. Check Operations for policy status and execution evidence.</p>
   </section>;
 }

@@ -15,6 +15,10 @@ cleanup(){
 trap cleanup EXIT
 base=(sudo docker run --network "$net" --pull never --pids-limit 96 --cap-drop ALL --security-opt no-new-privileges --read-only)
 image=aiops-phase11-backend:ea6c68b
+if [[ ${PAIR_TRIAL:-0} == 1 ]]; then
+  [[ ${1:-} == auto13c ]]
+  image=aiops-phase14-backend:80fbd55
+fi
 front=aiops-phase11-frontend:ea6c68b
 b=(); f=()
 for p in backend/app/*/*.py backend/app/api/routes/*.py backend/alembic/versions/*.py; do [[ -f $p ]] || continue; b+=(-v "$PWD/$p:/app/${p#backend/}:ro"); done
@@ -91,7 +95,7 @@ ids+=("$pg")
 for i in {1..30}; do if sudo docker exec "$pg" pg_isready -h 127.0.0.1 -U test >/dev/null; then break; fi; sleep 1; done
 py+=(-e DATABASE_URL=postgresql+psycopg://test@db/test)
 "${py[@]}" "$image" -ec 'alembic upgrade head; alembic current' 2>migration.log
-sudo env PYTHONPATH="$PWD/monitoring/docker-stats" timeout 300 python3 -B tests/controlled_recovery/relay.py "$shop" "$net" >relay.log 2>&1 &
+sudo env PYTHONPATH="$PWD/monitoring/docker-stats" timeout 420 python3 -B tests/controlled_recovery/relay.py "$shop" "$net" >relay.log 2>&1 &
 for i in {1..10}; do if [[ -S socket/docker.sock ]]; then break; fi; sleep 1; done
 test -S socket/docker.sock
 broker=$("${base[@]}" -d --network-alias restart-broker --memory 64m --cpus .2 --user 10001:10001 \
@@ -106,7 +110,7 @@ sudo docker logs "$broker"
 "${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "${exercise_mount:-$PWD/control}:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
  -e PROMETHEUS_URL=http://prometheus:9090 -e REMEDIATION_READONLY_ENABLED=true -e REMEDIATION_RESTART_ENABLED=true \
  -e REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key -e REMEDIATION_RESOURCE_ID="$rid" -e REMEDIATION_RUNTIME_ID="$shop" \
- "${extra[@]}" -e SCENARIO="${1:-all}" "$image" -ec 'if [ "$SCENARIO" = auto13c ]; then python -u /exercise/sustained.py; elif echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
+ "${extra[@]}" -e PAIR_TRIAL="${PAIR_TRIAL:-0}" -e SCENARIO="${1:-all}" "$image" -ec 'if [ "$SCENARIO" = auto13c ]; then python -u /exercise/sustained.py; elif echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
 cat relay.log
 test "$(grep -cx 'isolated restart status 204' relay.log)" = 1
 for id in "$broker" "$shop"; do sudo docker exec "$id" cat /sys/fs/cgroup/memory.peak; done

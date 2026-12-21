@@ -101,7 +101,7 @@ function Audit() {
       </button>}
       {events.data?.map(r => <article className="border-t py-2" key={r.id}>
         <strong>#{r.id} · {r.action}</strong> · {r.outcome ?? "Outcome unrecorded"}
-        <p>{stamp(r.at)} · {r.actor ?? (r.action.startsWith("ci_") || r.action === "rollback_claim" ? "CI" : r.action === "application_checked" ? "Scheduled monitor" : "Unattributed")} {r.actor_id} {r.actor_source === "current_account" && "(current account name)"}</p>
+        <p>{stamp(r.at)} · {r.actor ?? "Unknown actor"} {r.actor_source === "account" && r.actor_id} {r.actor_source === "unknown" && r.actor_id && "(associated account "+r.actor_id+")"}</p>
         <p className="text-slate-500">Project {r.project_id ?? "unlinked"} / {r.kind} {r.resource}</p>
       </article>)}
       {cursor.length > 0 && <button className={btn} onClick={() => setCursor(cursor.slice(0,-1))}>Newer</button>}
