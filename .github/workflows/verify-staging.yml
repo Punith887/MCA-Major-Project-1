@@ -1,0 +1,39 @@
+name: Verify staging provenance
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Immutable GHCR image digest including sha256 prefix
+        required: true
+        type: string
+      revision:
+        description: Full Git commit of the protected build
+        required: true
+        type: string
+permissions:
+  contents: read
+  packages: read
+  attestations: read
+jobs:
+  verify:
+    if: github.ref_protected && github.ref_type == 'branch'
+    environment: staging-verification
+    runs-on: [self-hosted, linux, aiops-verifier]
+    timeout-minutes: 5
+    steps:
+      - name: Verify repository, commit and attesting workflow
+        shell: bash
+        env:
+          DIGEST: ${{ inputs.digest }}
+          REVISION: ${{ inputs.revision }}
+          BUILD_WORKFLOW: ${{ vars.CATALOG_BUILD_WORKFLOW }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BUILD_WORKFLOW" =~ ^[a-zA-Z0-9_-]+[.]ya?ml$ ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST"
+          gh attestation verify "oci://$image" --repo "$GITHUB_REPOSITORY" \
+            --source-digest "$REVISION" --deny-self-hosted-runners \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$BUILD_WORKFLOW"
