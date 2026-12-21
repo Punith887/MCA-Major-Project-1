@@ -30,3 +30,11 @@ The local knowledge retriever now ranks up to 200 owner-scoped non-archived arti
 Kubernetes is offline only. Render with kubectl kustomize deployment/kubernetes. Use a separate cluster, preloaded reviewed backend and frontend images, a migrated database, aiops-runtime secret, internal Prometheus and a NetworkPolicy-capable CNI. Backend emergency stops are explicit. The frontend build accepts reviewed NODE_IMAGE and NGINX_IMAGE references and uses /api on the same origin. The service is internal with ingress restricted to aiops-gateway. No cluster context or deployment authorization exists here.
 
 Eight ranking and knowledge tests passed after removing double credit for exact domain terms. Kustomize rendered seven resources. Nginx configuration validation passed with a non-root, capability-free, read-only fixture using nginx:stable-alpine at sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce. The Kubernetes images and cluster rollout remain untested. Do not apply these manifests to production.
+
+## Browser and release status
+
+The Vite production build and all 26 AI Insights frontend tests passed. Chromium exercised the drawer and 12 protected pages at widths of 360 and 768 px in the isolated project. No document-level horizontal overflow was observed. These checks cover the test records, not every user dataset.
+
+The manual GitHub verification job requires a protected branch, staging-verification environment, Linux self-hosted runner labeled aiops-verifier, GHCR read access, GitHub CLI and CATALOG_BUILD_WORKFLOW. Repository owners must configure branch and environment protection. No secret, runner, repository permission, package publication or paid job was created. Signed GHCR validation and Kubernetes runtime validation remain pending. Keep production at its existing checkpoint. No VM reboot.
+
+Regression entry points include tests/controlled_recovery/paired.py (restricted to the disposable auto13c harness), backend/tests/comparison_browser.py, backend/tests/responsive_browser.py and backend/tests/test_ranking.py. Run browser checks with the phase14c fixture described in docs/CORE_ACCEPTANCE.md. Never point the test fixtures at production. The comparison data is observational and no policy changes are justified by one trial.

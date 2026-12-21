@@ -104,3 +104,12 @@ input {
   border-radius: 10px;
   background: rgb(148 163 184 / 0.3);
 }
+
+/* Keep evidence IDs and narrow dashboard grids within the viewport. */
+@media (max-width: 640px) {
+  main .panel { min-width: 0; overflow-wrap: anywhere; }
+  main .panel :is(input, select, textarea, fieldset) { min-width: 0; max-width: 100%; }
+  main .panel :is(button, select) { min-height: 44px; }
+  main .panel > .flex.items-end { flex-wrap: wrap; }
+  main .panel summary { padding-block: .5rem; }
+}
