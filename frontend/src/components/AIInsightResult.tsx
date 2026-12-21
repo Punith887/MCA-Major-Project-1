@@ -56,7 +56,7 @@ export default function AIInsightResult({ result }: { result: IncidentInsight })
       <p className="mt-1 text-xs text-amber-900">{result.knowledge.notice}</p>
       {result.knowledge.articles.length ? <ul className="mt-3 space-y-3">
         {result.knowledge.articles.map((article) => <li key={article.article_id} className="rounded-lg border border-amber-200 bg-white p-3">
-          <div className="flex flex-wrap justify-between gap-2"><strong className="break-words text-sm">{article.title}</strong><span className="text-xs text-slate-500">Similarity {article.score.toFixed(2)}</span></div>
+          <div className="flex flex-wrap justify-between gap-2"><strong className="break-words text-sm">{article.title}</strong><span className="text-xs text-slate-500">{article.version && "Revision "+article.version+" / "}{article.match === "linked" ? "Linked incident" : article.match === "concept" ? "Related concept" : "Similarity "+article.score.toFixed(2)}</span></div>
           <p className="mt-2 text-xs text-slate-600">{article.recommended_actions}</p>
           <p className="mt-2 text-xs font-semibold text-amber-900">{article.verification === "operator_attested" ? "Operator-attested outcome" : "No verified outcome recorded"}</p>
           <a href={`/knowledge?article=${encodeURIComponent(article.article_id)}`} className="mt-2 inline-block text-xs font-semibold text-brand underline underline-offset-2">Open knowledge article</a>

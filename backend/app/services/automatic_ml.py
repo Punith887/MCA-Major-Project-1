@@ -157,5 +157,4 @@ class AutomaticML:
                     from app.services.investigation import submit
                     submit(self.sessions, uid, created[-1].incident_id, s)
                 except Exception:
-                    import logging
-                    logging.getLogger(__name__).warning("ML advisory submission unavailable")
+                    log.warning("ML advisory submission unavailable")

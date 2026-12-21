@@ -25,10 +25,12 @@ function strings(value: unknown): value is string[] {
 }
 
 function relatedKnowledge(value: unknown): value is NonNullable<IncidentInsight["knowledge"]> {
-  if (!record(value) || value.untrusted !== true || (value.method !== "lexical_overlap_recent_200" && value.method !== "concept_lexical_recent_200")
+  if (!record(value) || value.untrusted !== true || (value.method !== "lexical_overlap_recent_200" && value.method !== "concept_lexical_recent_200" && value.method !== "bm25_concept_linked_200")
     || typeof value.notice !== "string" || !Array.isArray(value.articles) || value.articles.length > 5
     || !Array.isArray(value.similar_incidents) || value.similar_incidents.length > 5) return false;
   const articlesValid = value.articles.every((article) => record(article)
+    && (article.version == null || (typeof article.version === "number" && Number.isInteger(article.version)))
+    && (article.match == null || article.match === "linked" || article.match === "terms" || article.match === "concept")
     && typeof article.article_id === "string" && typeof article.title === "string"
     && typeof article.score === "number" && Number.isFinite(article.score) && article.score >= 0 && article.score <= 1
     && typeof article.symptoms === "string" && typeof article.causes === "string"

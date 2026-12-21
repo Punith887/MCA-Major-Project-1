@@ -29,7 +29,7 @@ export interface KnowledgeArticle extends ArticleInput {
 }
 export interface RelatedKnowledge {
   articles: {
-    article_id: string; title: string; score: number; symptoms: string; causes: string;
+    article_id: string; version?: number | null; match?: "linked" | "terms" | "concept" | null; title: string; score: number; symptoms: string; causes: string;
     recommended_actions: string; verified_outcome: string; outcome_incident_id: string | null;
     verification: "operator_attested" | "not_recorded";
   }[];

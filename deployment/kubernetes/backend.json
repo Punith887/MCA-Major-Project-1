@@ -20,6 +20,12 @@
                 {"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": {"name": "aiops-runtime", "key": "database-url"}}},
                 {"name": "SECRET_KEY", "valueFrom": {"secretKeyRef": {"name": "aiops-runtime", "key": "jwt-secret"}}},
                 {"name": "PROMETHEUS_URL", "value": "http://prometheus:9090"},
+                {"name": "REMEDIATION_EMERGENCY_DISABLED", "value": "true"},
+                {"name": "MINISHOP_DEMO_EMERGENCY_DISABLED", "value": "true"},
+                {"name": "REMEDIATION_RESTART_ENABLED", "value": "false"},
+                {"name": "AUTONOMOUS_RECOVERY_ENABLED", "value": "false"},
+                {"name": "AUTOMATIC_INVESTIGATION_ENABLED", "value": "false"},
+                {"name": "INSIGHT_PROVIDER", "value": "deterministic"},
                 {"name": "LOCAL_EXPLANATION_MODEL", "value": ""},
                 {"name": "CORS_ORIGINS", "value": "http://localhost:5173"}
               ],

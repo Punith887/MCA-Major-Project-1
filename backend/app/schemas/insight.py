@@ -32,6 +32,8 @@ class InsightEvidence(StrictModel):
 
 class KnowledgeMatch(StrictModel):
     article_id: str
+    version: int | None = None
+    match: Literal["linked", "terms", "concept"] | None = None
     title: str
     score: float
     symptoms: str
@@ -55,7 +57,7 @@ class HistoricalMatch(StrictModel):
 class RelatedKnowledge(StrictModel):
     articles: list[KnowledgeMatch] = Field(max_length=5)
     similar_incidents: list[HistoricalMatch] = Field(max_length=5)
-    method: Literal["concept_lexical_recent_200"]
+    method: Literal["concept_lexical_recent_200", "bm25_concept_linked_200"]
     untrusted: Literal[True]
     notice: str
 

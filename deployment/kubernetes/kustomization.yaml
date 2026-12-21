@@ -4,3 +4,4 @@ namespace: aiops-demo
 resources:
   - backend.json
   - network-policy.json
+  - frontend.yaml

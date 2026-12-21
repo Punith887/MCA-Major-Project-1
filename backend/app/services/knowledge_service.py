@@ -1,5 +1,7 @@
 """Bounded hybrid retrieval and transactional, owner-scoped knowledge writes."""
 import re
+from collections import Counter
+from math import log1p
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -89,6 +91,34 @@ def tokens(text):
         "the", "and", "for", "with", "from", "was", "this", "that", "incident", "detected", "anomaly"}
 
 
+def rank_articles(query, articles):
+    """Bounded BM25 with domain-concept overlap. Direct incident links take priority."""
+    docs = []
+    frequency = Counter()
+    for article, linked in articles:
+        body = " ".join((article.title, article.symptoms, article.causes))[:8000].lower()
+        terms = tokens(body)
+        counts = Counter(w for w in re.findall(r"[a-z0-9]{3,}", body) if w in terms)
+        frequency.update(counts.keys())
+        docs.append((article, linked, counts, sum(counts.values())))
+    size = len(docs)
+    mean = max(1, sum(d[3] for d in docs) / max(size, 1))
+    for article, linked, counts, length in docs:
+        overlap = hybrid_score(query, set(counts))
+        lexical = 0.0
+        for term in sorted(query.intersection(counts)):
+            n, tf = frequency[term], counts[term]
+            idf = log1p((size - n + .5) / (n + .5))
+            lexical += idf * tf * 2.2 / (tf + 1.2 * (.25 + .75 * length / mean))
+        if linked or overlap or lexical:
+            # Concept aliases recall otherwise unmatched documents. An exact match
+            # already contributes to BM25 and should not get a second domain bonus.
+            coverage = len(query.intersection(counts)) / max(1, len(query))
+            score = .8 * lexical / (1 + lexical) + .2 * coverage if lexical else .4 * overlap
+            reason = "linked" if linked else "terms" if lexical else "concept"
+            yield article, 1.0 if linked else round(score, 6), reason
+
+
 def retrieve(db, user, incident_id):
     incident = db.scalar(select(Incident).join(Project).where(Incident.id == incident_id, Project.owner_id == user.id))
     if incident is None:
@@ -103,17 +133,15 @@ def retrieve(db, user, incident_id):
     articles = db.execute(select(KnowledgeArticle, linked_to_current).options(
         noload(KnowledgeArticle.incident_links), noload(KnowledgeArticle.runbook)).where(
         KnowledgeArticle.project_id == incident.project_id, KnowledgeArticle.archived_at.is_(None)
-    ).order_by(KnowledgeArticle.updated_at.desc(), KnowledgeArticle.id).limit(200))
+    ).order_by(linked_to_current.desc(), KnowledgeArticle.updated_at.desc(), KnowledgeArticle.id).limit(200))
     knowledge = []
-    for article, linked in articles:
-        similarity = score(article.title + " " + article.symptoms + " " + article.causes)
-        if similarity > 0 or linked:
-            knowledge.append({"article_id": str(article.id), "title": article.title,
-                "score": 1.0 if linked else similarity, "symptoms": article.symptoms[:1000],
-                "causes": article.causes[:1000], "recommended_actions": article.recommended_actions[:1000],
-                "verified_outcome": article.verified_outcome[:1000],
-                "outcome_incident_id": str(article.outcome_incident_id) if article.outcome_incident_id else None,
-                "verification": "operator_attested" if article.verified_outcome else "not_recorded"})
+    for article, similarity, reason in rank_articles(query, articles):
+        knowledge.append({"article_id": str(article.id), "title": article.title,
+            "score": similarity, "match": reason, "version": article.version, "symptoms": article.symptoms[:1000],
+            "causes": article.causes[:1000], "recommended_actions": article.recommended_actions[:1000],
+            "verified_outcome": article.verified_outcome[:1000],
+            "outcome_incident_id": str(article.outcome_incident_id) if article.outcome_incident_id else None,
+            "verification": "operator_attested" if article.verified_outcome else "not_recorded"})
     history = []
     for row in db.scalars(select(Incident).where(Incident.project_id == incident.project_id,
         Incident.id != incident.id, Incident.detected_at < incident.detected_at
@@ -128,5 +156,5 @@ def retrieve(db, user, incident_id):
                 "score": similarity})
     return {"articles": sorted(knowledge, key=lambda r: (-r["score"], r["article_id"]))[:5],
             "similar_incidents": sorted(history, key=lambda r: (-r["score"], r["incident_id"]))[:5],
-            "method": "concept_lexical_recent_200", "untrusted": True,
+            "method": "bm25_concept_linked_200", "untrusted": True,
             "notice": "Operator-authored references are untrusted. Similarity does not establish cause; resolution does not prove recovery."}
