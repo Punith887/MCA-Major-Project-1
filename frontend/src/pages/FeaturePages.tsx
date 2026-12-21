@@ -43,11 +43,11 @@ function useActions() {
     {error && <p role="alert" className="text-red-700">{error}</p>}</div>};
 }
 
-type Entry = {project_id: string|null; id: number; at: string; actor: string|null; actor_id: string|null; action: string; resource: string; kind: string; outcome: string|null};
+type Entry = {actor_source:string; project_id: string|null; id: number; at: string; actor: string|null; actor_id: string|null; action: string; resource: string; kind: string; outcome: string|null};
 type Evidence = {id: string; proposal: string; mode: string; state: string; start: string; finish: string|null; samples: number; cycles: number[]; resource: string; actor: string};
 
 function exportEvents(rows: Entry[]) {
-  const columns: (keyof Entry)[] = ["id","at","project_id","actor","actor_id","action","kind","resource","outcome"];
+  const columns: (keyof Entry)[] = ["id","at","project_id","actor","actor_id","actor_source","action","kind","resource","outcome"];
   function quote(value: unknown) {
     const text = String(value ?? "");
     const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'"+text : text;
@@ -62,10 +62,23 @@ function exportEvents(rows: Entry[]) {
 }
 
 function Audit() {
-  const {revision, toolbar} = useActions();
+  const {revision, toolbar, busy, run} = useActions();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState<number[]>([]);
   const events = useData<Entry[]>("/management/audit?"+query+(cursor.length ? "&before="+cursor.at(-1) : ""), revision);
+  async function exportAll() {
+    const rows: Entry[] = [];
+    let before = "";
+    while (true) {
+      const {data} = await api.get<Entry[]>("/management/audit?"+query+before);
+      if (!Array.isArray(data)) throw new Error("Invalid audit response");
+      rows.push(...data);
+      if (data.length < 50) break;
+      before = "&before="+data[49].id;
+    }
+    if (!rows.length) throw new Error("No events available");
+    exportEvents(rows);
+  }
   const evidence = useData<Evidence[]>("/management/evidence", revision);
   return <div className="space-y-4">{toolbar}
     <section className={panel}><h2 className="font-semibold">Event history</h2>
@@ -83,9 +96,12 @@ function Audit() {
       {events.error || (events.data?.length === 0 && "No matching events.")}
       {!events.error && !events.data && <p role="status">Loading events...</p>}
       {events.data && events.data.length > 0 && <button className={btn} onClick={() => exportEvents(events.data!)}>Export page as CSV</button>}
+      {!!events.data?.length && <button disabled={busy} className={btn} onClick={() => void run(exportAll)}>
+        {busy ? "Exporting..." : "Export all filtered events"}
+      </button>}
       {events.data?.map(r => <article className="border-t py-2" key={r.id}>
         <strong>#{r.id} · {r.action}</strong> · {r.outcome ?? "Outcome unrecorded"}
-        <p>{stamp(r.at)} · {r.actor ?? (r.action.startsWith("ci_") || r.action === "rollback_claim" ? "CI" : r.action === "application_checked" ? "Scheduled monitor" : "Unattributed")} {r.actor_id}</p>
+        <p>{stamp(r.at)} · {r.actor ?? (r.action.startsWith("ci_") || r.action === "rollback_claim" ? "CI" : r.action === "application_checked" ? "Scheduled monitor" : "Unattributed")} {r.actor_id} {r.actor_source === "current_account" && "(current account name)"}</p>
         <p className="text-slate-500">Project {r.project_id ?? "unlinked"} / {r.kind} {r.resource}</p>
       </article>)}
       {cursor.length > 0 && <button className={btn} onClick={() => setCursor(cursor.slice(0,-1))}>Newer</button>}
@@ -150,6 +166,10 @@ function Releases() {
 }
 
 type AppTarget = {id?:string; project:string; service:string; runtime:string; path?:string; status?:string; checked?:string};
+type Preferences = {revision:number; provider:string; values:{
+  prediction_seconds:number; interval_seconds:number; latency_ms:number; local_only:boolean; lock_stop:boolean
+}};
+
 function Settings() {
   const {user} = useAuth();
   const {revision, busy, run, toolbar} = useActions();
@@ -161,6 +181,7 @@ function Settings() {
   const apps = useData<AppTarget[]>("/management/applications",revision);
   const users = useData<User[]>(user?.role === "admin" ? "/admin/users" : "",revision);
   const control = useData<Control>(project ? "/remediation/projects/"+project+"/control" : "", revision);
+  const prefs = useData<Preferences>(project ? "/management/preferences/"+project : "",revision);
   const record = projects.data?.find(p => p.id === project);
   const targets = apps.data?.filter(t => t.project === project);
   return <div className="space-y-4">{toolbar}
@@ -198,6 +219,28 @@ function Settings() {
         <Link className="ml-3 underline" to="/operations">Review recovery controls</Link>
       </div>)}
     </section>
+    {project && <section className={panel}>
+      <h2 className="font-semibold">Project policies</h2>
+      {prefs.error || (!prefs.data ? <p role="status">Loading policies...</p> :
+        <form key={project+prefs.data.revision} className="space-y-3" onSubmit={e => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          void run(() => api.put("/management/preferences/"+project,{
+            prediction_seconds:Number(fields.get("prediction")), interval_seconds:Number(fields.get("interval")), latency_ms:Number(fields.get("latency")),
+            local_only:fields.has("local"), lock_stop:fields.has("lock")
+          },{params:{expected:prefs.data!.revision}}));
+        }}>
+          <fieldset disabled={busy || !manage} className="grid gap-3">
+            <legend>Scheduled Docker application health checks</legend>
+            <label>Minimum interval in seconds <input className={field} name="interval" required type="number" min={15} max={900} defaultValue={prefs.data.values.interval_seconds}/></label>
+            <label>Minimum forecast interval in seconds (server minimum also applies) <input className={field} name="prediction" required type="number" min={300} max={3600} defaultValue={prefs.data.values.prediction_seconds}/></label>
+            <label>Latency warning in milliseconds <input className={field} name="latency" required type="number" min={50} max={3000} defaultValue={prefs.data.values.latency_ms}/></label>
+            <label><input type="checkbox" name="local" defaultChecked={prefs.data.values.local_only}/> Use deterministic incident insights only (server provider {prefs.data.provider})</label>
+            <label><input type="checkbox" name="lock" defaultChecked={prefs.data.values.lock_stop}/> Lock project STOP after activating it. Unlocking leaves STOP active.</label>
+            {manage && <button className={btn}>Save policies</button>}
+          </fieldset>
+        </form>)}
+    </section>}
     {project && (resources.error || <DemonstrationMode key={project} resources={(resources.data ?? []).filter(r => r.project_id === project)} canManage={manage}/>)}
     <section className={panel}><h2 className="font-semibold">Docker applications · monitoring only</h2>
       {apps.error || (targets?.length === 0 && "No operator-approved health endpoints for this project.")}

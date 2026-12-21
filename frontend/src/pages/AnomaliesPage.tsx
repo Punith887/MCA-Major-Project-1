@@ -11,7 +11,11 @@ import {
   type MonitoringResource,
 } from "../services/monitoring";
 
+import { useAuth } from "../context/AuthContext";
+
 export default function AnomaliesPage() {
+  const {user} = useAuth();
+  const canDetect = user?.role === "admin" || user?.role === "devops_engineer";
   const [resources, setResources] = useState<MonitoringResource[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
   const [selectedResourceId, setSelectedResourceId] = useState("");
@@ -25,12 +29,13 @@ export default function AnomaliesPage() {
       listMonitoringResources(),
       listAnomalies(),
     ]);
-    setResources(nextResources);
+    const eligible = nextResources.filter(resource => resource.prometheus_job);
+    setResources(eligible);
     setAnomalies(nextAnomalies);
     setSelectedResourceId((current) =>
-      nextResources.some((resource) => resource.id === current)
+      eligible.some((resource) => resource.id === current)
         ? current
-        : (nextResources[0]?.id ?? ""),
+        : (eligible[0]?.id ?? ""),
     );
   }
 
@@ -96,7 +101,7 @@ export default function AnomaliesPage() {
         <button
           type="button"
           onClick={runDetection}
-          disabled={loading || detecting || !selectedResourceId}
+          title={canDetect ? undefined : "Admin or DevOps access required"} disabled={!canDetect || loading || detecting || !selectedResourceId}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={15} className={detecting ? "animate-spin" : ""} />

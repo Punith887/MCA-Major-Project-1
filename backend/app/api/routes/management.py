@@ -21,6 +21,7 @@ from app.models import AuditLog, Deployment, InfrastructureResource, Project, Us
 from app.models.infrastructure_resource import ResourceStatus
 from app.models.remediation import RemediationControl, RemediationExecution, RemediationProposal
 from app.models.user import UserRole
+from app.services.project_preferences import preferences, Preferences
 from app.schemas.project import ProjectCreate, ProjectRead
 from app.schemas.deployment import DeploymentRead
 
@@ -29,6 +30,8 @@ operator = require_roles(UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)
 
 
 def event(db, actor, action, kind, key, **details):
+    if actor:
+        details["actor_name"] = actor.full_name
     db.add(AuditLog(user_id=actor.id if actor else None, action=action,
                     resource_type=kind, resource_id=str(key), details=details))
 
@@ -73,12 +76,35 @@ def update_project(pid: UUID, body: ProjectEdit, user: User = Depends(operator),
     return project
 
 
+@router.get("/preferences/{pid}")
+def read_preferences(pid: UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned(db, user, pid)
+    revision, values = preferences(db, pid)
+    return dict(revision=revision, values=values, provider=get_settings().insight_provider)
+
+
+@router.put("/preferences/{pid}")
+def write_preferences(pid: UUID, values: Preferences, expected: int = Query(ge=0),
+                      user: User = Depends(operator), db: Session = Depends(get_db)):
+    owned(db, user, pid)
+    if preferences(db, pid)[0] != expected:
+        raise HTTPException(409, "Settings changed. Refresh first.")
+    control = db.get(RemediationControl, pid, with_for_update=True, populate_existing=True)
+    if values.lock_stop and not (control and control.disabled):
+        raise HTTPException(409, "Activate project STOP before locking it.")
+    event(db, user, "project_preferences_saved", "project", pid,
+          preferences=values.model_dump(), outcome="saved")
+    db.commit()
+    return read_preferences(pid, user, db)
+
+
 @router.get("/audit")
 def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
           project: UUID | None = None, before: int | None = None, user: User = Depends(get_current_user),
           db: Session = Depends(get_db)):
     from sqlalchemy import case
     from app.models import Incident
+    from app.models.knowledge import KnowledgeArticle
 
     ref = func.replace(AuditLog.resource_id, "-", "")
     def linked(model):
@@ -87,14 +113,19 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
         ).correlate(AuditLog).scalar_subquery()
 
     pid = case(
-        (AuditLog.resource_type == "project", select(Project.id).where(
+        ((AuditLog.resource_type == "project") | ((AuditLog.resource_type == "remediation") &
+            AuditLog.action.in_(("remediation_control_changed", "autonomous_policy"))), select(Project.id).where(
             func.replace(cast(Project.id, String), "-", "") == ref
         ).correlate(AuditLog).scalar_subquery()),
         (AuditLog.resource_type == "remediation", linked(RemediationProposal)),
         (AuditLog.resource_type == "infrastructure_resource", linked(InfrastructureResource)),
         (AuditLog.resource_type == "deployment", linked(Deployment)),
+        (AuditLog.resource_type == "knowledge_article", linked(KnowledgeArticle)),
         (AuditLog.resource_type == "incident", linked(Incident)))
-    stmt = select(AuditLog, User.full_name, pid).outerjoin(User, User.id == AuditLog.user_id)
+    identity = func.coalesce(AuditLog.details["actor_name"].as_string(), User.full_name,
+        case((AuditLog.action == "application_checked", "Scheduled monitor"),
+             (AuditLog.action.in_(("ci_report", "rollback_claim", "switch_authorized", "deployment_claim")), "CI")))
+    stmt = select(AuditLog, identity, pid).outerjoin(User, User.id == AuditLog.user_id)
     if user.role != UserRole.ADMIN:
         stmt = stmt.where(or_(AuditLog.user_id == user.id,
             pid.in_(select(Project.id).where(Project.owner_id == user.id))))
@@ -103,24 +134,28 @@ def audit(q: str = Query("", max_length=120), action: str = "", actor: str = "",
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if actor:
-        stmt = stmt.where(User.full_name.icontains(actor, autoescape=True))
+        stmt = stmt.where(identity.icontains(actor, autoescape=True))
     if q:
         stmt = stmt.where(or_(*(field.icontains(q, autoescape=True) for field in
                               (AuditLog.action, AuditLog.resource_type, AuditLog.resource_id,
-                               User.full_name, cast(AuditLog.id, String)))))
+                               identity, cast(AuditLog.id, String)))))
     if before is not None:
         stmt = stmt.where(AuditLog.id < before)
     events = []
     for row, name, project_id in db.execute(stmt.order_by(AuditLog.id.desc()).limit(50)):
         details = row.details or {}
-        outcome = details.get("outcome") or details.get("state")
+        outcome = details.get("outcome") or details.get("state") or details.get("new_status")
         if not outcome and isinstance(details.get("enabled"), bool):
             outcome = "enabled" if details["enabled"] else "disabled"
         if row.action == "remediation_control_changed" and "disabled" in details:
             outcome = "STOP active" if details["disabled"] else "project STOP cleared"
         if not outcome and row.action.endswith(("_success", "_failure", "_failed")):
             outcome = row.action.split("_")[-1]
-        events.append(dict(project_id=project_id, id=row.id, at=row.created_at, actor=name, actor_id=row.user_id,
+        source = "current_account" if row.user_id else "system" if name else "unknown"
+        if details.get("actor_name"):
+            source = "snapshot"
+        events.append(dict(project_id=project_id, id=row.id, at=row.created_at,
+                           actor=name, actor_id=row.user_id, actor_source=source,
                            action=row.action, resource=row.resource_id, kind=row.resource_type,
                            outcome=outcome if isinstance(outcome, str) else None))
     return events
@@ -252,10 +287,12 @@ def monitor(project_id: UUID, service: str, runtime: str, user: User = Depends(o
     return {"id": row.id, "status": row.status}
 
 
-def save_sample(db, row, healthy, actor):
+def save_sample(db, row, healthy, actor, elapsed_ms=None):
     row.status = ResourceStatus.HEALTHY if healthy else ResourceStatus.CRITICAL
+    if healthy and elapsed_ms is not None and elapsed_ms >= preferences(db, row.project_id)[1].latency_ms:
+        row.status = ResourceStatus.WARNING
     row.updated_at = datetime.now(timezone.utc)
-    event(db, actor, "application_checked", "infrastructure_resource", row.id, outcome=row.status.value)
+    event(db, actor, "application_checked", "infrastructure_resource", row.id, outcome=row.status.value, elapsed_ms=elapsed_ms)
 
 
 # One explicit CI environment. The browser never selects a destination or sends commands.

@@ -111,6 +111,11 @@ def decide(db, user, proposal_id, payload, settings):
 
 def set_control(db, user, project_id, payload, settings):
     owned_project(db, user, project_id)
+    if not payload.disabled:
+        from app.services.project_preferences import preferences
+        db.get(RemediationControl, project_id, with_for_update=True, populate_existing=True)
+        if preferences(db, project_id)[1].lock_stop:
+            raise HTTPException(409, "Project policy locks emergency STOP.")
     # Permit disabling before the first proposal exists.
     if not db.get(RemediationControl, project_id):
         if payload.expected_version != 0:

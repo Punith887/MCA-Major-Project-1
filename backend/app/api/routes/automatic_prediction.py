@@ -77,7 +77,9 @@ def build_status(db, resource, user, settings):
 
     available = (settings.predictive_monitor_enabled
                  and resource.id == settings.predictive_monitor_resource_id)
-    interval = settings.predictive_monitor_interval_seconds
+    from app.services.project_preferences import preferences as project_preferences
+    interval = max(settings.predictive_monitor_interval_seconds,
+                   project_preferences(db, resource.project_id)[1].prediction_seconds)
 
     last = latest(
         db, resource.id, [SUCCESS, FAILURE]

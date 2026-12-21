@@ -212,8 +212,11 @@ class AutomaticPredictor:
             if config is None:
                 return
 
+            from app.services.project_preferences import preferences as project_preferences
+            revision, policy = project_preferences(db, resource.project_id)
+            interval = max(self.settings.predictive_monitor_interval_seconds, policy.prediction_seconds)
             config_id = config.id
-            if (self.next_attempt and self.next_attempt[:2] == (resource_id, config_id)
+            if (self.next_attempt and self.next_attempt[:2] == (resource_id, (config_id, revision))
                     and self.clock() < self.next_attempt[2]):
                 return
 
@@ -237,13 +240,13 @@ class AutomaticPredictor:
 
                 if self.clock() < (
                     finished
-                    + self.settings.predictive_monitor_interval_seconds
+                    + interval
                 ):
                     return
 
         started = self.clock()
-        self.next_attempt = (resource_id, config_id,
-                             started + self.settings.predictive_monitor_interval_seconds)
+        self.next_attempt = (resource_id, (config_id, revision),
+                             started + interval)
         source = None
         forecast = None
         error = None

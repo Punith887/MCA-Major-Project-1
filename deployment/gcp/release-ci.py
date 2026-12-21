@@ -40,6 +40,26 @@ def isolated_config(candidate, evidence_dir, registry="ghcr.io"):
     }}, "networks": {"default": {"internal": True}}}
 
 
+def verify_provenance(candidate):
+    """Fail closed before the protected worker starts a GHCR image."""
+    repo = candidate["repository"].removeprefix("https://github.com/")
+    workflow = os.getenv("CATALOG_BUILD_WORKFLOW", "")
+    if (candidate["repository"] != os.getenv("CATALOG_REPOSITORY")
+            or not re.fullmatch(r"[A-Za-z0-9_-]+[.]ya?ml", workflow)):
+        raise ValueError("Unapproved build workflow")
+    try:
+        subprocess.run([
+            "/usr/bin/gh", "attestation", "verify", "oci://" + candidate["image"],
+            "--repo", repo, "--source-digest", candidate["commit"],
+            "--signer-workflow", repo + "/.github/workflows/" + workflow,
+            "--deny-self-hosted-runners",
+        ], timeout=60, check=True, capture_output=True,
+            env={key: os.environ[key] for key in ("PATH", "HOME", "GH_TOKEN", "DOCKER_CONFIG")
+                 if key in os.environ})
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Build provenance unavailable or rejected") from exc
+
+
 def run(api, adapter, version=None):
     candidate = None
     if version and os.getenv("CATALOG_SERVICE"):
@@ -59,7 +79,7 @@ def run(api, adapter, version=None):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", version):
         raise ValueError("Invalid release")
     print("CI job", key, version, flush=True)
-    env = {k: v for k, v in os.environ.items() if k != "RELEASE_TOKEN"}
+    env = {k: v for k, v in os.environ.items() if k not in ("RELEASE_TOKEN", "GH_TOKEN")}
     # Uncertain adapter exits/timeouts leave the job pending for operator reconciliation.
     if candidate:
         payload = json.dumps(candidate, separators=(",", ":"), ensure_ascii=False).encode()
@@ -71,6 +91,8 @@ def run(api, adapter, version=None):
             raise ValueError("Unsupported registry")
         try:
             config = isolated_config(candidate, os.environ["VALIDATION_DIR"], registry)
+            if registry == "ghcr.io":
+                verify_provenance(candidate)
             def authorize():
                 result = api.post(f"ci/{key}/authorize", params={"version": version})
                 return result.status_code == 200 and result.json().get("authorized") is True

@@ -57,6 +57,15 @@ export default function Dashboard() {
       try {
         const result = await getHostMetrics(controller.signal);
         if (disposed) return;
+        const age = Date.now() - Date.parse(result.queried_at);
+        const latest = Math.max(...result.samples.map(sample => Date.parse(sample.timestamp)));
+        const lag = Date.parse(result.queried_at) - latest;
+        if (!Number.isFinite(age) || age > 60000 || age < -30000 ||
+            (result.samples.length && (!Number.isFinite(lag) || lag > Math.max(60000, result.step_seconds * 3000) || lag < -30000))) {
+          setHostMetrics(null);
+          setHostMetricsError("Host telemetry is stale or clocks disagree.");
+          return;
+        }
         setHostMetrics(result);
         setHostMetricsError(null);
       } catch (requestError: unknown) {

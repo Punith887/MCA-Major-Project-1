@@ -40,7 +40,11 @@ async def insights(
         raise HTTPException(status_code=404, detail="Incident not found.")
     anomalies = list(db.scalars(select(Anomaly).where(Anomaly.incident_id == incident_id)
                                .order_by(Anomaly.detected_at.desc(), Anomaly.id).limit(5)).all())
-    return await generate_insights(incident, anomalies, get_settings(), knowledge=retrieve(db, user, incident_id))
+    from app.services.project_preferences import preferences
+    settings = get_settings()
+    if preferences(db, incident.project_id)[1].local_only:
+        settings = settings.model_copy(update={"insight_provider": "deterministic"})
+    return await generate_insights(incident, anomalies, settings, knowledge=retrieve(db, user, incident_id))
 
 
 @router.get("/{incident_id}/explanation")

@@ -9,7 +9,8 @@ from app.database.connection import get_db
 from app.models.anomaly import Anomaly
 from app.models.infrastructure_resource import InfrastructureResource
 from app.models.project import Project
-from app.models.user import User
+from app.models.user import User, UserRole
+from app.core.permissions import require_roles
 from app.schemas.anomaly import (
     AnomalyDetectionRequest,
     AnomalyDetectionResult,
@@ -59,7 +60,7 @@ def list_anomalies(
 @router.post("/detect", response_model=AnomalyDetectionResult)
 def run_detection(
     payload: AnomalyDetectionRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEVOPS_ENGINEER)),
     db: Session = Depends(get_db),
     prometheus: PrometheusClient = Depends(get_prometheus_client),
 ) -> AnomalyDetectionResult:
