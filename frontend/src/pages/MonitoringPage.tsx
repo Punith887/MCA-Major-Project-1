@@ -1,3 +1,5 @@
+import { Skeleton } from "../components/common/Workspace";
+import { useLocation } from "react-router-dom";
 import { DEPLOYMENT_LABEL, formatResourceName } from "../utils/deployment";
 import { Activity, ExternalLink, Plus, Server } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -87,6 +89,15 @@ export default function MonitoringPage() {
     }
   }
 
+  const location = useLocation();
+  useEffect(() => {
+    if (!loading && location.hash === "#projects") {
+      const heading = document.getElementById("projects");
+      heading?.focus({preventScroll:true});
+      heading?.scrollIntoView({block:"start"});
+    }
+  }, [loading, location.key, location.hash]);
+
   return (
     <div className="space-y-6">
       <section>
@@ -107,9 +118,10 @@ export default function MonitoringPage() {
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
 
       {loading ? (
-        <div className="panel flex h-36 items-center justify-center text-sm text-slate-500">Loading monitoring data...</div>
+        <Skeleton label="Loading monitoring data..."/>
       ) : (
         <>
+          <h2 id="projects" tabIndex={-1} className="text-xl font-semibold">Projects &amp; resources</h2>
           <section className="grid gap-4 xl:grid-cols-2">
             <form onSubmit={handleCreateProject} className="panel space-y-4 p-5">
               <div className="flex items-center gap-2">

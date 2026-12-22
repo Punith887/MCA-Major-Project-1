@@ -33,7 +33,7 @@ export default function AIInsightResult({ result }: { result: IncidentInsight })
       {result.fallback_reason && <p role="status" className="mt-3 text-sm text-amber-900">{fallbackMessages[result.fallback_reason]}</p>}
       {result.provider !== "deterministic" && <p className="mt-3 text-xs text-slate-600">Generated draft. Verify every finding against the linked evidence.</p>}
     </div>
-    <section>
+    <section className="rounded-r-xl border-l-4 border-cyan-500 bg-slate-50 p-4">
       <h4 className="text-sm font-semibold text-ink">Summary</h4>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{result.summary}</p>
       <References refs={result.evidence_refs} />

@@ -29,6 +29,9 @@ it("keeps stop usable during an unconfirmed request", async () => {
   render(<DemonstrationFault resourceId="r" canManage />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Arm for 60 seconds" }));
+  await user.click(screen.getByRole("button", { name: "Start sustained checkout fault" }));
+  expect(api.post).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Read fault status" }));
   expect((screen.getByRole("button", { name: "Stop fault" }) as HTMLButtonElement).disabled).toBe(false);
   await user.click(screen.getByRole("button", { name: "Stop fault" }));
   await screen.findByText(/Last confirmed armed state: disarmed/);

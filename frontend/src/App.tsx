@@ -1,22 +1,24 @@
+import { lazy, Suspense } from "react";
+import { Skeleton, WorkspaceBoundary } from "./components/common/Workspace";
 ﻿import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
-import AnomaliesPage from "./pages/AnomaliesPage";
-import AIInsightsPage from "./pages/AIInsightsPage";
-import Dashboard from "./pages/Dashboard";
+const AnomaliesPage = lazy(() => import("./pages/AnomaliesPage"));
+const AIInsightsPage = lazy(() => import("./pages/AIInsightsPage"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
 import { FeaturePage } from "./pages/FeaturePages";
-import IncidentsPage from "./pages/IncidentsPage";
-import Login from "./pages/Login";
-import MonitoringPage from "./pages/MonitoringPage";
-import PredictiveAnalyticsPage from "./pages/PredictiveAnalyticsPage";
-import LogsPage from "./pages/LogsPage";
-import Register from "./pages/Register";
-import KnowledgeBasePage from "./pages/KnowledgeBasePage";
-import AutonomousOperationsPage from "./pages/AutonomousOperationsPage";
+const IncidentsPage = lazy(() => import("./pages/IncidentsPage"));
+const Login = lazy(() => import("./pages/Login"));
+const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
+const PredictiveAnalyticsPage = lazy(() => import("./pages/PredictiveAnalyticsPage"));
+const LogsPage = lazy(() => import("./pages/LogsPage"));
+const Register = lazy(() => import("./pages/Register"));
+const KnowledgeBasePage = lazy(() => import("./pages/KnowledgeBasePage"));
+const AutonomousOperationsPage = lazy(() => import("./pages/AutonomousOperationsPage"));
 
 export default function App() {
   return (
-    <Routes>
+    <WorkspaceBoundary><Suspense fallback={<Skeleton label="Loading workspace..."/>}><Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route element={<ProtectedRoute />}>
@@ -36,7 +38,7 @@ export default function App() {
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    </Routes></Suspense></WorkspaceBoundary>
   );
 }
 

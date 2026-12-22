@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
-it("requires a separate confirmation for an approved actual restart", async () => {
+it("blocks actual restart even with server permission and typed confirmation", async () => {
   const data = result("APPROVED");
   data.proposals[0].action = "minishop_restart";
   data.control.actual_restart_enabled = data.control.readonly_enabled = true;
@@ -44,7 +44,7 @@ it("requires a separate confirmation for an approved actual restart", async () =
   expect(button.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "RESTART" } });
   fireEvent.click(button);
-  expect(operations.execute).toHaveBeenCalledWith(data.proposals[0], false, expect.any(String));
+  expect(operations.execute).not.toHaveBeenCalled();
 });
 
 it("shows evidence and requires explicit review and reason before approval without executing", async () => {
@@ -146,7 +146,7 @@ it("shows loading and fetch errors without sending any mutations", async () => {
   expect(operations.decide).not.toHaveBeenCalled();
 });
 
-it("requires explicit scoped authorization and never dispatches from the browser", async () => {
+it("blocks automatic restart authorization even if provisioned", async () => {
   const data = result();
   vi.mocked(operations.loadOperations).mockResolvedValue({ ...data, control: { ...data.control,
     autonomy: { enabled: false, available: true, resource_id: "resource-1", revision: 7, reason: "Owner opt-in required" } } });
@@ -157,7 +157,7 @@ it("requires explicit scoped authorization and never dispatches from the browser
   fireEvent.click(arm);
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(arm);
-  expect(post).toHaveBeenCalledWith("/remediation/projects/project-1/autonomy",
-    { enabled: true, expected_revision: 7, resource_id: "resource-1" });
+  expect((arm as HTMLButtonElement).disabled).toBe(true);
+  expect(post).not.toHaveBeenCalled();
   expect(operations.execute).not.toHaveBeenCalled();
 });

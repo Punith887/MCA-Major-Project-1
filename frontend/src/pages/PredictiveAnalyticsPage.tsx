@@ -627,7 +627,7 @@ export default function PredictiveAnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="time" />
                   <YAxis domain={[0, 100]} unit="%" />
-                  <Tooltip />
+                  <Tooltip cursor={{ stroke: "var(--quiet)", strokeDasharray: "4 4" }} />
                   <Legend />
                   <Line
                     type="linear"
@@ -743,7 +743,7 @@ export default function PredictiveAnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="metric" />
                   <YAxis />
-                  <Tooltip />
+                  <Tooltip cursor={{ stroke: "var(--quiet)", strokeDasharray: "4 4" }} />
                   <Legend />
                   <Bar
                     dataKey="Regression"

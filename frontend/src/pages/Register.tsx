@@ -1,3 +1,4 @@
+import { AccessIntro } from "../components/common/Workspace";
 import { Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -43,14 +44,14 @@ export default function Register() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f3f5fa] px-4 py-10">
+    <main className="access"><AccessIntro/>
       <section className="w-full max-w-[460px] rounded-2xl border border-slate-200/80 bg-white p-7 shadow-card sm:p-9">
         <div className="mb-7 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white"><UserRound size={20} /></div>
           <div><p className="text-sm font-semibold text-ink">AIOps Intelligence</p><p className="text-[11px] text-slate-400">Create your workspace account</p></div>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-ink">Create an account</h1>
-        <p className="mt-1.5 mb-7 text-sm text-slate-500">Get started with the AIOps platform foundation</p>
+        <p className="mt-1.5 mb-7 text-sm text-slate-500">Use your work email to register for access.</p>
         <form className="space-y-4" onSubmit={handleSubmit}>
           {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">{error}</div>}
           {success && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-700">{success}</div>}

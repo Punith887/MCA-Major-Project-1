@@ -1,7 +1,8 @@
 import { DEPLOYMENT_LABEL } from "../../utils/deployment";
-import { LogOut, Menu, X } from "lucide-react";
-import { useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { LogOut, Menu, PanelLeft, ChevronRight } from "lucide-react";
+import { ThemeSwitch } from "../common/Workspace";
+import { useEffect, useRef, useState } from "react";
+import { Outlet, Link, useLocation } from "react-router-dom";
 import { useAuth, useSignOutAndNavigate } from "../../context/AuthContext";
 import { Sidebar } from "./Sidebar";
 
@@ -21,82 +22,52 @@ const pageTitles: Record<string, string> = {
 };
 
 export function AppLayout() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const [compact, setCompact] = useState(localStorage.getItem("compact-nav") === "true");
   const { user } = useAuth();
   const signOutAndNavigate = useSignOutAndNavigate();
   const location = useLocation();
 
+  const title = location.hash === "#projects" && location.pathname === "/monitoring"
+    ? "Projects & resources" : pageTitles[location.pathname] ?? "Workspace";
+  useEffect(() => {
+    document.title = title + " ? AIOps Intelligence";
+    if (!location.hash) window.scrollTo(0, 0);
+  }, [title, location.key, location.hash]);
+
   return (
-    <div className="min-h-screen bg-canvas md:flex">
-      <div className="hidden md:block">
-        <Sidebar />
-      </div>
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <Sidebar onNavigate={() => setMobileMenuOpen(false)} />
-          <button
-            type="button"
-            className="flex-1 bg-slate-950/40 p-4 text-white"
-            aria-label="Close navigation"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <X className="ml-auto" />
-          </button>
+    <div className="min-h-screen bg-canvas lg:flex">
+      <div className="sticky top-0 hidden h-screen lg:block"><Sidebar compact={compact}/></div>
+      <dialog ref={drawer} aria-label="Navigation" className="drawer"
+        onClick={event => { if (event.target === drawer.current) drawer.current.close(); }}>
+        <div className="relative w-fit">
+          <Sidebar onNavigate={() => drawer.current?.close()}/>
+          <button className="absolute right-2 top-5 text-white" aria-label="Close navigation"
+            onClick={() => drawer.current?.close()}>?</button>
         </div>
-      )}
-      <main className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur md:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
-              aria-label="Open navigation"
-              onClick={() => setMobileMenuOpen(true)}
-            >
-              <Menu size={19} />
-            </button>
-            <div>
-              <p className="text-[11px] font-medium text-slate-400">AIOps Platform / Workspace</p>
-              <h1 className="mt-0.5 text-base font-semibold text-ink">
-                {pageTitles[location.pathname] ?? "Workspace"}
-              </h1>
-            </div>
+      </dialog>
+      <main className="workspace min-w-0 flex-1" data-page={location.pathname}>
+        <header className="bar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-3 lg:px-7">
+          <div className="flex min-w-0 items-center gap-2">
+            <button className="icon-control lg:hidden" aria-label="Open navigation" onClick={() => drawer.current?.showModal()}><Menu size={18}/></button>
+            <button className="icon-control hidden lg:block" aria-label={compact ? "Expand navigation" : "Collapse navigation"}
+              onClick={() => { localStorage.setItem("compact-nav", String(!compact)); setCompact(!compact); }}><PanelLeft size={17}/></button>
+            <Link to="/" className="hidden text-sm text-slate-500 sm:block">Workspace</Link>
+            <ChevronRight size={14} className="hidden text-slate-400 sm:block"/>
+            <h1 className="truncate text-sm font-semibold">{title}</h1>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 sm:inline-flex">
-              {DEPLOYMENT_LABEL}
-            </span>
-            <span className="hidden text-xs text-slate-400 lg:inline">
-              {new Intl.DateTimeFormat(undefined, {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              }).format(new Date())}
-            </span>
-            <div className="hidden h-8 w-px bg-slate-200 sm:block" />
-            <div className="hidden text-right sm:block">
-              <p className="max-w-36 truncate text-xs font-semibold text-slate-700">
-                {user?.full_name}
-              </p>
-              <p className="text-[10px] capitalize text-slate-400">
-                {user?.role.replaceAll("_", " ")}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={signOutAndNavigate}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <LogOut size={15} />
-              <span className="hidden md:inline">Sign out</span>
-            </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="mr-2 hidden rounded border px-2 py-1 text-xs text-slate-500 xl:block">{DEPLOYMENT_LABEL}</span>
+            <ThemeSwitch/>
+            <Link to="/settings" aria-label="Profile and settings" className="flex items-center gap-2 rounded-lg px-1">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-blue-50 text-sm font-bold uppercase text-blue-700">{user?.full_name?.slice(0,1)}</span>
+              <span className="hidden text-xs sm:block"><strong className="block max-w-32 truncate">{user?.full_name}</strong>
+              <span className="capitalize text-slate-500">{user?.role.replaceAll("_"," ")}</span></span>
+            </Link>
+            <button className="icon-control" title="Sign out" aria-label="Sign out" onClick={signOutAndNavigate}><LogOut size={16}/></button>
           </div>
         </header>
-        <div className="mx-auto max-w-[1500px] px-5 py-7 md:px-8 md:py-8">
-          <Outlet />
-        </div>
+        <div className="surface mx-auto max-w-[1540px] p-3 sm:p-6 lg:p-7"><Outlet/></div>
       </main>
     </div>
   );

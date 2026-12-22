@@ -141,6 +141,10 @@ export default function AnomaliesPage() {
                 <span className="mt-0.5 rounded-lg bg-amber-50 p-2 text-amber-700"><AlertTriangle size={15} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-slate-700">{anomaly.resource}</p>
+                  <span className={"inline-block rounded px-2 py-1 text-xs font-semibold capitalize " +
+                    (/^(critical|high)$/i.test(anomaly.severity) ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600")}>
+                    {anomaly.severity || "Severity unavailable"}
+                  </span>
                   <p className="mt-1 text-xs text-slate-500">
                     {new Date(anomaly.detected_at).toLocaleString()} · {anomaly.status}
                     {anomaly.incident_id ? ` · Incident ${anomaly.incident_id}` : ""}
@@ -150,7 +154,8 @@ export default function AnomaliesPage() {
                       .map(([name, value]) => `${name}=${value}`)
                       .join(", ")}
                   </p>
-                  <div className="mt-3 space-y-1 text-xs leading-5 text-slate-600">
+                  <details className="mt-3 space-y-1 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                    <summary className="font-semibold">Investigate evidence</summary>
                     <p className="font-semibold">{explanation.title}</p>
                     <p><strong>What happened:</strong> {explanation.whatHappened}</p>
                     <p><strong>Why unusual:</strong> {explanation.whyUnusual}</p>
@@ -158,7 +163,7 @@ export default function AnomaliesPage() {
                     <p><strong>Observed memory:</strong> {explanation.memory}</p>
                     <p><strong>Recommended action:</strong> {explanation.action}</p>
                     <p className="break-all">Resource ID: {anomaly.resource_id}</p>
-                  </div>
+                  </details>
                 </div>
                 <span className="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
                   Score {anomaly.anomaly_score.toFixed(5)} (not probability)

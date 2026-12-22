@@ -80,7 +80,7 @@ export default function ContainerMonitoring({ projectId, onRegistered }: {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="time" />
             <YAxis yAxisId="cpu" unit="%" /><YAxis yAxisId="ram" orientation="right" unit=" MiB" />
-            <Tooltip /><Line yAxisId="cpu" dataKey="cpu" name="CPU %" stroke="#2563eb" connectNulls={false} isAnimationActive={false} />
+            <Tooltip cursor={{ stroke: "var(--quiet)", strokeDasharray: "4 4" }} /><Line yAxisId="cpu" dataKey="cpu" name="CPU %" stroke="#2563eb" connectNulls={false} isAnimationActive={false} />
             <Line yAxisId="ram" dataKey="ram" name="RAM MiB" stroke="#059669" isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>

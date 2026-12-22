@@ -95,6 +95,7 @@ export function HostMetricChart({
                 name={label}
                 stroke={color}
                 strokeWidth={2.5}
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, strokeWidth: 0 }}
               />

@@ -15,15 +15,11 @@ interface Evidence {
 export default function DemonstrationFault({ resourceId, canManage }: { resourceId: string; canManage: boolean }) {
   const [result, setResult] = useState<Evidence | null>(null);
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
   useEffect(() => () => { ++sequence.current; }, []);
   async function control(action: "sustain" | "activate" | "probe" | "stop" | "status" | "verify" | "detect") {
-    if (action === "sustain" && !confirming) {
-      setResult(null); setError(""); setConfirming(true); return;
-    }
-    setConfirming(false);
+    if (action === "activate" || action === "sustain") return;
     if (!canManage || (busy && action !== "stop")) return;
     const request = ++sequence.current;
     setBusy(true); setResult(null); setError("");
@@ -43,19 +39,13 @@ export default function DemonstrationFault({ resourceId, canManage }: { resource
   }
   return <section className="space-y-3 border-t pt-3" aria-label="Controlled HTTP demonstration">
     <h4 className="font-semibold">Private HTTP fault controls</h4>
-    <p>Disabled unless provisioned by an operator. A single probe consumes the 60-second arm. The separately enabled sustained demo fails all checkouts and private probes for up to 120 seconds. Stop cancels the fault.</p>
+    <p>Fault injection is disabled. Check status or stop an existing fault.</p>
     <div className="flex flex-wrap gap-3">
       {([ ["detect", "Establish baseline / detect manually"], ["status", "Read fault status"], ["activate", "Arm for 60 seconds"], ["sustain", "Start sustained checkout fault"], ["probe", "Send one probe"],
         ["stop", "Stop fault"], ["verify", "Verify probe recovery"] ] as const).map(([action, label]) =>
         <button key={action} className="rounded border px-3 py-2 disabled:opacity-50"
-          disabled={!canManage || (busy && action !== "stop") || (confirming && action === "sustain")} onClick={() => void control(action)}>{label}</button>)}
+          disabled={!canManage || (busy && action !== "stop") || action === "activate" || action === "sustain"} onClick={() => void control(action)}>{label}</button>)}
     </div>
-    {confirming && <div role="alert" className="space-y-2 rounded border border-red-500 p-3">
-      <p>Not activated. Confirm only in an authorized window. All MiniShop checkouts and private probes will fail for up to 120 seconds.</p>
-      <button className="rounded bg-red-700 px-3 py-2 text-white" disabled={busy || !canManage}
-        onClick={() => void control("sustain")}>Confirm checkout interruption</button>
-      <button className="ml-3 underline" onClick={() => setConfirming(false)}>Cancel</button>
-    </div>}
     {busy && <p role="status">Awaiting controller confirmation...</p>}
     {error && <p role="alert">{error}</p>}
     {result && <div>

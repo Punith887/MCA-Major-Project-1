@@ -142,11 +142,14 @@ export default function KnowledgeBasePage() {
     {!project && !loading && <p>Create or select a project to manage knowledge.</p>}
     <div className="grid gap-5 lg:grid-cols-2">
       <section className="panel space-y-3 p-4" aria-label="Article results">
-        {loading ? <p>Loading articles...</p> : articles.length === 0 ? <p>No articles found.</p> : articles.map(a => <button disabled={busy || editing} className="block w-full rounded border p-3 text-left" key={a.id} onClick={() => { setSelected(a); setNotice(""); }}><strong>{a.title}</strong><span className="block text-xs">Version {a.version} · {a.archived_at ? "Archived" : "Active"}{a.runbook ? " · Runbook" : ""}</span></button>)}
+        {loading ? <p>Loading articles...</p> : articles.length === 0 ? <p>No articles found.</p> : articles.map(a => <button disabled={busy || editing} aria-pressed={selected?.id === a.id} className="block w-full rounded-lg border p-3 text-left aria-pressed:border-brand aria-pressed:bg-blue-50" key={a.id} onClick={() => { setSelected(a); setNotice(""); }}><strong>{a.title}</strong><span className="block text-xs">Version {a.version} · {a.archived_at ? "Archived" : "Active"}{a.runbook ? " · Runbook" : ""}</span></button>)}
         <div className="flex gap-3"><button disabled={!offset || loading || editing || busy} onClick={() => setOffset(n => n - 20)}>Previous</button><button disabled={articles.length < 20 || loading || editing || busy} onClick={() => setOffset(n => n + 20)}>Next</button></div>
       </section>
       <section className="panel space-y-4 p-5" aria-label="Article details">
         {editing ? <Editor key={selected?.id ?? "new"} article={selected} incidents={scopedIncidents} busy={busy} onSave={value => void save(value)} onCancel={() => setEditing(false)} /> : selected ? <>
+          <span className={"inline-flex rounded-full px-3 py-1 text-xs font-semibold " + (selected.verified_outcome ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>
+            {selected.verified_outcome ? "Operator attestation recorded" : "Awaiting verification"}
+          </span>
           <h3 className="text-xl font-semibold">{selected.title}</h3>
           {([['symptoms', 'Symptoms'], ['causes', 'Possible causes'], ['recommended_actions', 'Recommended actions']] as const).map(([key, label]) => <div key={key}><h4 className="font-semibold">{label}</h4><p className="whitespace-pre-wrap break-words">{selected[key]}</p></div>)}
           <h4 className="font-semibold">Historical references</h4>{selected.incident_ids.length ? selected.incident_ids.map(id => <p key={id} className="break-words text-sm">{incidents.find(i => i.id === id)?.title ?? id} — {id}</p>) : <p>No linked incidents.</p>}

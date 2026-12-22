@@ -29,20 +29,23 @@ export default function Comparison({project,revision}:{project:string;revision:n
   },[project,revision]);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Loading comparison evidence...</p>;
+  if (!Array.isArray(data.trials) || !Array.isArray(data.investigations)) {
+    return <p role="status">Comparison unavailable. Incomplete evidence response.</p>;
+  }
   const batches = Array.from(new Set(data.trials.map(t=>t.batch)));
   const current = batches.includes(batch) ? batch : batches[0];
   const rows = data.trials.filter(t=>t.batch===current).sort((a,b)=>a.id-b.id);
   return <section className="panel space-y-4 p-5 text-sm">
     <h3 className="font-semibold">Manual DevOps vs Intelligent AIOps</h3>
-    {project==="isolated" && <p>Archived GCP trial, 21 December 2026. Separate from live projects. Each window used 23 journeys. Manual recovery stopped the fault. The automated policy restarted the isolated service.</p>}
+    {project==="isolated" && <p>Archived GCP evidence is separate from live projects. Expand an audit entry for its recorded actions and verification samples.</p>}
     {!rows.length ? <p>No recorded trials for this project.</p> : <>
       <label>Isolated run <select className="max-w-full rounded border p-2" value={current} onChange={e=>select(e.target.value)}>
         {batches.map(key=><option key={key} value={key}>{key}</option>)}
       </select></label>
-      {rows.length!==2 && <p>Incomplete pair. No comparison can be inferred.</p>}
+      {rows.length!==2 || new Set(rows.map(t=>t.mode)).size!==2 && <p>Incomplete pair. No comparison can be inferred.</p>}
       <div className="overflow-x-auto"><table className="w-full text-left tabular-nums">
         <thead><tr>{["Mode","Detection","Recovery","Downtime","Checkout success","Latency p50 / p95","Interventions"].map(h=><th className="px-2 py-3" key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(t=><tr key={t.id} className="border-t">
+        <tbody>{rows.map(t=><tr key={t.id} className={t.mode==="aiops" ? "bg-blue-50" : "border-t"}>
           <th className="p-2">{t.mode==="manual"?"Manual DevOps":"Intelligent AIOps"}</th>
           {[t.detection_s,t.recovery_s,t.downtime_s].map((s,i)=><td className="p-2" key={i}>{s.toFixed(2)} s</td>)}
           <td className="p-2">{t.checkout_success}/{t.journeys} journeys</td>

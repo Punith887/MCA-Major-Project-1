@@ -264,5 +264,15 @@ function Settings() {
 }
 
 export function FeaturePage({title}: {title:"Deployments"|"Audit Logs"|"Settings"}) {
-  return title === "Deployments" ? <Releases/> : title === "Audit Logs" ? <Audit/> : <Settings/>;
+  const descriptions = {
+    Deployments: "Review release history and staging activity.",
+    "Audit Logs": "Trace recorded actions and recovery evidence.",
+    Settings: "Manage your profile, project policies and monitored applications.",
+  };
+  return <div className="space-y-5">
+    <header><h2 className="text-2xl font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-slate-500">{descriptions[title]}</p>
+    </header>
+    {title === "Deployments" ? <Releases/> : title === "Audit Logs" ? <Audit/> : <Settings/>}
+  </div>;
 }

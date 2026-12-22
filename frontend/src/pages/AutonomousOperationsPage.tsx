@@ -71,6 +71,7 @@ export default function AutonomousOperationsPage() {
     finally { mutation.current = false; setBusy(false); setRefresh(n => n + 1); }
   }
   function run(p: Proposal, dryRun: boolean) {
+    if (!dryRun && p.action === "minishop_restart") return;
     return mutate(() => execute(p, dryRun, keyFor("execute:" + p.id + ":" + dryRun)), "Execution recorded. Review its mode, outcome and health verification below.");
   }
   async function emergencyStop() {
@@ -82,50 +83,52 @@ export default function AutonomousOperationsPage() {
     } catch { setError("Emergency stop was not confirmed. Refresh controls and retry."); }
     finally { stopInFlight.current = false; setStopping(false); setRefresh(n => n + 1); }
   }
+  const [showArchive, setShowArchive] = useState(false);
   const disabled = busy || stopping || loading || !data || data.control.effective_disabled;
   return <div className="space-y-5">
-    <header><h2 className="text-2xl font-semibold">Autonomous Operations</h2><p className="mt-2 text-sm text-slate-600">Manual MiniShop restart requires a separate approval and interrupts service. Dry-runs do not contact infrastructure; read-only checks and restart preparation never change it.</p></header>
+    <header><h2 className="text-2xl font-semibold">Autonomous Operations</h2><p className="mt-2 text-sm text-slate-600">Actual restart and automatic restart authorization are disabled in this workspace. Dry-runs do not contact infrastructure; read-only checks and restart preparation never change it.</p></header>
     {busy && confirmed && data?.proposals.some(p => p.id === confirmed && p.action === "minishop_restart" && p.state === "APPROVED") && <p role="status">Request in progress. Wait for evidence before assuming recovery.</p>}
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="flex items-end gap-4"><label className="flex-1">Project<select className={input} value={project} disabled={busy || stopping} onChange={e => { setProject(e.target.value); setResource(""); setIncident(""); setAlert(""); setArticle(""); setOffset(0); setError(""); }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button disabled={busy || loading || !project} onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh</button></div>
-    {user?.role === "admin" && <details className="panel p-4">
+    {user?.role === "admin" && <details className="panel p-4" onToggle={e => setShowArchive(e.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold">View isolated GCP comparison</summary>
-      <Comparison project="isolated" revision={refresh}/>
+      {showArchive && <Comparison project="isolated" revision={refresh}/>}
     </details>}
     {project && <Comparison key={project} project={project} revision={refresh}/> }
     {loading && <p role="status">Loading operations...</p>}
     {!loading && !project && <p>No projects available.</p>}
     {data && <>
-      <section className="panel space-y-3 p-4"><h3 className="font-semibold">Execution controls</h3><p>Emergency stop: {data.control.effective_disabled ? "ACTIVE" : "inactive"}. Read-only executor: {data.control.readonly_enabled ? "enabled" : "disabled"}. Actual restart: {data.control.actual_restart_enabled ? "enabled" : "disabled"}. Emergency stop cannot undo an accepted restart.</p>
+      <section className="panel space-y-3 border-l-4 border-l-amber-500 p-4"><h3 className="font-semibold">Execution controls</h3><p>Emergency stop: {data.control.effective_disabled ? "ACTIVE" : "inactive"}. Read-only executor: {data.control.readonly_enabled ? "enabled" : "disabled"}. Server restart setting: {data.control.actual_restart_enabled ? "enabled" : "disabled"}. Emergency stop cannot undo an accepted restart.</p>
         {data.control.autonomy && <div className="space-y-2 rounded border p-3">
           <h4 className="font-semibold">Autonomous MiniShop recovery {data.control.autonomy.enabled ? "ON" : "OFF"}</h4>
           <p>{data.control.autonomy.reason}</p>
           <p className="break-all text-xs">Pinned resource {data.control.autonomy.resource_id ?? "unavailable"}</p>
-          <p>Three consecutive HTTP failure intervals over at least 15 seconds permit one restart. Service will be interrupted. One attempt per hour, no retries. Re-arm after review. Manual DevOps cancels authorization. Gemini is advisory only.</p>
-          {canOperate && <button className="rounded border px-3 py-2" disabled={disabled || !data.control.autonomy.available}
+          <p>Three consecutive HTTP failure intervals over at least 15 seconds permit one restart. Service will be interrupted. One attempt per hour, no retries. Re-arming is disabled here. Manual DevOps cancels authorization. Gemini is advisory only.</p>
+          {canOperate && <button className="rounded border px-3 py-2" disabled={busy || !data.control.autonomy.enabled}
             onClick={() => {
               const policy = data.control.autonomy;
-              if (!policy || (!policy.enabled && !window.confirm("Authorize one automatic MiniShop restart on sustained HTTP failure?"))) return;
+              if (!policy?.enabled) return;
               void mutate(async () => { await api.post(`/remediation/projects/${project}/autonomy`, {
-                enabled: !policy.enabled, expected_revision: policy.revision, resource_id: policy.resource_id
+                enabled: false, expected_revision: policy.revision, resource_id: policy.resource_id
               }); }, "Recovery policy updated.");
             }}>{data.control.autonomy.enabled ? "Disable automatic restart" : "Authorize one automatic restart"}</button>}
         </div>}
-        {canOperate ? <div className="flex gap-4"><button disabled={stopping} onClick={() => void emergencyStop()}>Emergency disable</button><button disabled={busy || !data.control.disabled} onClick={() => void mutate(() => changeControl(project, data.control, false), "Project stop cleared. Global configuration still applies.")}>Clear project stop</button><button disabled={busy} onClick={() => void mutate(() => reconcile(project), "Expired running executions reconciled without retrying them.")}>Reconcile timed-out executions</button></div> : <p>Viewer access: read-only.</p>}
+        {canOperate ? <div className="flex flex-wrap items-center gap-4"><button className="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white" disabled={stopping} onClick={() => void emergencyStop()}>Emergency disable</button><button disabled={busy || !data.control.disabled} onClick={() => void mutate(() => changeControl(project, data.control, false), "Project stop cleared. Global configuration still applies.")}>Clear project stop</button><button disabled={busy} onClick={() => void mutate(() => reconcile(project), "Expired running executions reconciled without retrying them.")}>Reconcile timed-out executions</button></div> : <p>Viewer access: read-only.</p>}
       </section>
       {canOperate && <form className="panel space-y-3 p-4" onSubmit={e => {
         e.preventDefault();
         const body = { project_id: project, resource_id: resource, incident_id: incident || null, predictive_alert_id: alert || null, knowledge_article_id: article || null, action };
         const operation = "create:" + JSON.stringify(body);
+        if (action === "minishop_restart") return;
         void mutate(() => propose({ ...body, request_key: keyFor(operation) }).then(r => { keys.current.delete(operation); return r; }), "Proposal created for review.");
       }}><h3 className="font-semibold">New remediation proposal</h3><fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-2">
         <label>Resource<select required className={input} value={resource} onChange={e => { setResource(e.target.value); setIncident(""); setAlert(""); }}><option value="">Select resource</option>{data.context.resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-        <label>Action<select className={input} value={action} onChange={e => setAction(e.target.value as OperationAction)}>{Object.entries(labels).map(([id, label]) => <option disabled={id === "minishop_restart" && !data.control.actual_restart_enabled} key={id} value={id}>{label}</option>)}</select></label>
+        <label>Action<select className={input} value={action} onChange={e => setAction(e.target.value as OperationAction)}>{Object.entries(labels).map(([id, label]) => <option disabled={id === "minishop_restart"} key={id} value={id}>{label}</option>)}</select></label>
         <label>Incident evidence<select className={input} value={incident} onChange={e => setIncident(e.target.value)}><option value="">None</option>{data.context.incidents.filter(i => i.resource_id === resource && i.status !== "resolved").map(i => <option key={i.id} value={i.id}>{i.title}</option>)}</select></label>
         <label>Predictive risk evidence<select className={input} value={alert} onChange={e => setAlert(e.target.value)}><option value="">None</option>{data.context.alerts.filter(a => a.resource_id === resource).map(a => <option key={a.id} value={a.id}>{a.metric}: {a.predicted_value}%</option>)}</select></label>
         <label>Knowledge reference<select className={input} value={article} onChange={e => setArticle(e.target.value)}><option value="">None</option>{data.context.articles.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
-        <button className="primary-button px-4" disabled={!resource || (!incident && !alert) || (action === "minishop_restart" && (!incident || !data.control.actual_restart_enabled))}>Create proposal</button>
+        <button className="primary-button px-4" disabled={!resource || (!incident && !alert) || (action === "minishop_restart")}>Create proposal</button>
       </fieldset><p className="text-xs">At least one current evidence reference is required. Only the operator-pinned MiniShop runtime passes policy validation. Knowledge text is not executable.</p></form>}
       <section className="space-y-3"><h3 className="text-lg font-semibold">Remediation proposals</h3>
         {!data.proposals.length && <p>No remediation proposals found.</p>}
@@ -135,14 +138,14 @@ export default function AutonomousOperationsPage() {
           {p.evidence.predictive_alert && <p>Predictive risk: {p.evidence.predictive_alert.metric} {p.evidence.predictive_alert.current_value}% → {p.evidence.predictive_alert.predicted_value}%</p>}
           {p.knowledge_article_id && <Link className="text-brand underline" to={"/knowledge?article=" + encodeURIComponent(p.knowledge_article_id)}>Knowledge: {p.evidence.knowledge?.title ?? p.knowledge_article_id} (untrusted reference)</Link>}
           {p.policy.autonomous && <p>Autonomous recovery under owner policy #{p.policy.autonomous.revision} / {p.state}</p>}<p>Policy: {p.policy.allowed ? "Validated at proposal creation" : "Blocked"}. Revalidated before approval and execution. Cooldown: {p.policy.cooldown_seconds}s.</p><ul className="list-disc pl-5 text-xs">{p.policy.checks.map(check => <li key={check}>{check}</li>)}</ul>
-          {p.action === "minishop_restart" && p.state === "APPROVED" && <p className="text-amber-800">Type RESTART in the decision field to execute. Health verification may take up to three minutes.</p>}
+          {p.action === "minishop_restart" && p.state === "APPROVED" && <p className="text-amber-800">Actual restart is disabled. Dry-run only.</p>}
           {p.decision_reason && <p>Decision: {p.decision_reason}</p>}
           {canOperate && ["PENDING", "APPROVED"].includes(p.state) && <div className="space-y-2">
             <label className="block text-sm"><input type="checkbox" disabled={busy} checked={confirmed === p.id} onChange={e => { setConfirmed(e.target.checked ? p.id : null); setReason(""); }} /> I reviewed proposal {p.id} and its evidence.</label>
             {confirmed === p.id && <><label>Decision reason<input maxLength={500} className={input} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label><div className="flex flex-wrap gap-4">
-              {p.state === "PENDING" && <><button disabled={disabled || !reason.trim()} onClick={() => void mutate(() => decide(p, "approve", reason), "Proposal approved; nothing executed.")}>Approve</button><button disabled={busy || !reason.trim()} onClick={() => void mutate(() => decide(p, "reject", reason), "Proposal rejected.")}>Reject</button></>}
+              {p.state === "PENDING" && <><button disabled={disabled || p.action === "minishop_restart" || !reason.trim()} onClick={() => void mutate(() => decide(p, "approve", reason), "Proposal approved; nothing executed.")}>Approve</button><button disabled={busy || !reason.trim()} onClick={() => void mutate(() => decide(p, "reject", reason), "Proposal rejected.")}>Reject</button></>}
               <button disabled={busy || !reason.trim()} onClick={() => void mutate(() => decide(p, "cancel", reason), "Proposal cancelled.")}>Cancel proposal</button>
-              {p.state === "APPROVED" && <><button disabled={disabled} onClick={() => void run(p, true)}>Execute dry-run</button><button disabled={disabled || !data.control.readonly_enabled || (p.action === "minishop_restart" && (!data.control.actual_restart_enabled || reason !== "RESTART"))} onClick={() => void run(p, false)}>{p.action === "minishop_restart" ? "Restart MiniShop now" : p.action === "minishop_restart_prepare" ? "Prepare restart (no changes)" : "Run read-only checks"}</button></>}
+              {p.state === "APPROVED" && <><button disabled={disabled} onClick={() => void run(p, true)}>Execute dry-run</button><button disabled={disabled || !data.control.readonly_enabled || (p.action === "minishop_restart")} onClick={() => void run(p, false)}>{p.action === "minishop_restart" ? "Restart MiniShop now" : p.action === "minishop_restart_prepare" ? "Prepare restart (no changes)" : "Run read-only checks"}</button></>}
             </div></>}
           </div>}
         </article>)}

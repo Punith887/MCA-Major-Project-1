@@ -1,3 +1,4 @@
+import { AccessIntro } from "../components/common/Workspace";
 import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { ReactNode } from "react";
@@ -71,7 +72,7 @@ function AuthShell({
   footer: ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f3f5fa] px-4 py-10">
+    <main className="access"><AccessIntro/>
       <section className="w-full max-w-[440px] rounded-2xl border border-slate-200/80 bg-white p-7 shadow-card sm:p-9">
         <div className="mb-7 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white"><ShieldCheck size={21} /></div>
@@ -81,7 +82,6 @@ function AuthShell({
         <p className="mt-1.5 mb-7 text-sm text-slate-500">{subtitle}</p>
         {children}
         <div className="mt-7 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">{footer}</div>
-        <p className="mt-5 text-center text-[10px] text-slate-400">Local AIOps · Monitoring and incident workspace</p>
       </section>
     </main>
   );

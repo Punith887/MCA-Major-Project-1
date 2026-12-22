@@ -1,3 +1,6 @@
+import { Skeleton } from "../components/common/Workspace";
+import { getHostPredictions } from "../services/predictions";
+import type { HostPredictionResponse } from "../types/predictions";
 import { DEPLOYMENT_LABEL } from "../utils/deployment";
 import {
   Activity,
@@ -36,16 +39,49 @@ export default function Dashboard() {
   const [hostMetricsLoading, setHostMetricsLoading] = useState(true);
   const [hostMetricsError, setHostMetricsError] = useState<string | null>(null);
 
+  const [forecast, setForecast] = useState<HostPredictionResponse | null>();
+  const [updated, setUpdated] = useState<Date>();
   useEffect(() => {
-    Promise.all([getDashboardOverview(), getRecentIncidents(), getRecentDeployments()])
-      .then(([dashboard, recentIncidents, recentDeployments]) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function refresh() {
+      if (signal.aborted) return;
+      try {
+        const [dashboard, recentIncidents, recentDeployments] = await Promise.all([
+          getDashboardOverview(), getRecentIncidents(), getRecentDeployments()
+        ]);
+        if (signal.aborted) return;
         setOverview(dashboard);
         setIncidents(recentIncidents.slice(0, 5));
         setDeployments(recentDeployments.slice(0, 5));
-      })
-      .catch((requestError: unknown) =>
-        setError(getApiErrorMessage(requestError, "Dashboard data could not be loaded.")),
-      );
+        setUpdated(new Date());
+        setError("");
+      } catch (cause) {
+        if (!signal.aborted) setError(getApiErrorMessage(cause, "Dashboard refresh failed."));
+      }
+    }
+    async function predict() {
+      if (signal.aborted) return;
+      const result = await getHostPredictions(signal).catch(() => null);
+      const age = result ? Date.now() - Date.parse(result.generated_at) : NaN;
+      if (!signal.aborted) setForecast(age >= -30000 && age <= 300000 ? result : null);
+    }
+    const start = setTimeout(() => { void refresh(); void predict(); }, 0);
+    const onVisibility = () => {
+      if (!document.hidden) {
+        setForecast(previous => previous && Date.now() - Date.parse(previous.generated_at) > 300000 ? null : previous);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const summaryTimer = setInterval(() => { if (!document.hidden) void refresh(); }, 60000);
+    const predictionTimer = setInterval(() => { if (!document.hidden) void predict(); }, 300000);
+    return () => {
+      controller.abort();
+      clearTimeout(start);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(summaryTimer);
+      clearInterval(predictionTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -55,6 +91,11 @@ export default function Dashboard() {
 
     const loadHostMetrics = async () => {
       try {
+        if (document.hidden) {
+          setHostMetrics(null);
+          setHostMetricsError("Telemetry paused while the workspace is hidden.");
+          return;
+        }
         const result = await getHostMetrics(controller.signal);
         if (disposed) return;
         const age = Date.now() - Date.parse(result.queried_at);
@@ -84,7 +125,7 @@ export default function Dashboard() {
       }
     };
 
-    void loadHostMetrics();
+    timeoutId = setTimeout(loadHostMetrics, 0);
     return () => {
       disposed = true;
       controller.abort();
@@ -102,16 +143,34 @@ export default function Dashboard() {
     <div className="space-y-6">
       <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">Operations overview</p>
-          <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Good to see you</h2>
-          <p className="mt-1 text-sm text-slate-500">{DEPLOYMENT_LABEL}: recorded resource status and live host telemetry.</p>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">{DEPLOYMENT_LABEL}</p>
+          <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Operations overview</h2>
+          <p className="mt-1 text-sm text-slate-500">Resource snapshot {updated ? updated.toLocaleString() : "pending"} ? Host telemetry refreshes every 15s</p>
         </div>
+        <Link className="primary-button gap-2 px-4" to="/monitoring">Infrastructure <ArrowUpRight size={15}/></Link>
       </section>
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
+      <section className="panel flex flex-wrap items-center gap-4 p-4">
+        <div className="mr-auto"><h3 className="font-semibold">Host risk forecast</h3>
+          <p className="text-xs text-slate-500">{forecast ? "Generated " + new Date(forecast.generated_at).toLocaleString() : forecast === null ? "Forecast unavailable" : "Loading forecast?"}</p>
+        </div>
+        {forecast && (["cpu","memory"] as const).map(metric =>
+          <div key={metric} className="flex flex-wrap items-center gap-2 text-xs">
+            <strong className="uppercase">{metric}</strong>
+            {([5,15,30] as const).map(minutes => {
+              const risk = forecast[metric]?.data_quality?.status === "valid"
+                ? forecast[metric].predictions.find(point => point.minutes === minutes)?.risk : undefined;
+              const tone = !risk ? "bg-slate-100" : risk === "normal" ? "bg-emerald-50 text-emerald-700"
+                : risk === "moderate" ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700";
+              return <span key={minutes} className={"rounded-md px-2 py-1 " + tone}>{minutes}m ? {risk ?? "unavailable"}</span>;
+            })}
+          </div>)}
+        <Link className="text-xs font-semibold text-brand" to="/predictions">View models ?</Link>
+      </section>
       {!overview && !error ? (
-        <div className="panel flex h-36 items-center justify-center text-sm text-slate-500">Loading dashboard data...</div>
+        <Skeleton label="Loading dashboard data..."/>
       ) : overview ? (
         <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

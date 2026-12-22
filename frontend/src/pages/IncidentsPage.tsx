@@ -127,14 +127,16 @@ export default function IncidentsPage() {
     void loadIncidents(true);
   }, [loadIncidents]);
 
+  const [query, setQuery] = useState("");
   const filteredIncidents = useMemo(
     () =>
       incidents.filter(
         (incident) =>
+          [incident.title, incident.id].join(" ").toLowerCase().includes(query.trim().toLowerCase()) &&
           (statusFilter === "all" || incident.status === statusFilter) &&
           (severityFilter === "all" || incident.severity === severityFilter),
       ),
-    [incidents, severityFilter, statusFilter],
+    [incidents, severityFilter, statusFilter, query],
   );
 
   const selectedIncident =
@@ -215,6 +217,7 @@ export default function IncidentsPage() {
       </section>
 
       <section className="panel overflow-hidden">
+        <input className="m-4 w-[calc(100%-2rem)]" type="search" aria-label="Search incidents" placeholder="Search by incident title or ID" value={query} onChange={e => setQuery(e.target.value)}/>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
             <h3 className="text-sm font-semibold text-ink">Incident queue</h3>
@@ -292,7 +295,8 @@ export default function IncidentsPage() {
                   {selectedIncident.description && <p className="mt-4 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{selectedIncident.description}</p>}
                   <IncidentExplanation key={selectedIncident.id} incidentId={selectedIncident.id} />
                   {canMutate && selectedIncident.status !== "resolved" && <IncidentSimulation key={`simulation-${selectedIncident.id}`} incidentId={selectedIncident.id} />}
-                  <dl className="mt-4 border-t border-slate-200">
+                  <h4 className="mt-4 border-t pt-3 font-semibold">Lifecycle timeline</h4>
+                  <dl className="mt-2 border-l-2 border-blue-200 pl-3">
                     <DetailRow label="Detected" value={formatDate(selectedIncident.detected_at)} />
                     <DetailRow label="Acknowledged" value={formatDate(selectedIncident.acknowledged_at)} />
                     <DetailRow label="Acknowledged by" value={selectedIncident.acknowledged_by_id ?? "—"} />

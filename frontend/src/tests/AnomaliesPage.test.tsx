@@ -5,10 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import AnomaliesPage from "../pages/AnomaliesPage";
 import { detectResourceAnomalies, listAnomalies, listMonitoringResources } from "../services/monitoring";
 
+const auth = vi.hoisted(() => ({role: "devops_engineer"}));
+vi.mock("../context/AuthContext", () => ({useAuth: () => ({user: auth})}));
+
 vi.mock("../services/monitoring", () => ({
   detectResourceAnomalies: vi.fn(), listAnomalies: vi.fn(), listMonitoringResources: vi.fn(),
 }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); auth.role = "devops_engineer"; vi.resetAllMocks(); });
 const resource = { id: "resource-1", project_id: "project-1", resource_name: "minishop:runtime",
   resource_type: "docker_container", prometheus_job: "docker-containers", environment: "local",
   status: "unknown" as const, created_at: "2026-11-23T12:00:00Z" };
@@ -70,5 +73,17 @@ it("reports initial loading failure", async () => {
   vi.mocked(listAnomalies).mockResolvedValue([]);
   render(<AnomaliesPage />);
   expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(detectResourceAnomalies).not.toHaveBeenCalled();
+});
+
+it("keeps the evidence visible and detection disabled for viewers", async () => {
+  auth.role = "viewer";
+  vi.mocked(listMonitoringResources).mockResolvedValue([resource]);
+  vi.mocked(listAnomalies).mockResolvedValue([anomaly]);
+  render(<AnomaliesPage/>);
+  await screen.findByText("critical");
+  const button = screen.getByRole("button", {name:"Run detection"}) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  await userEvent.click(button);
   expect(detectResourceAnomalies).not.toHaveBeenCalled();
 });
