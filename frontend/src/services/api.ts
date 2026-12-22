@@ -33,7 +33,13 @@ api.interceptors.response.use(
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError<{ detail?: string }>(error)) {
-    return error.response?.data?.detail ?? fallback;
+    const detail = error.response?.data?.detail;
+    if (typeof detail === "string" && detail) return detail;
+    if (!error.response) return "Network error. Check your connection and retry.";
+    if (error.response.status === 401) return "Your session expired. Sign in again.";
+    if (error.response.status === 403) return "Permission denied for this action.";
+    if (error.response.status >= 500) return "Server error. " + fallback;
+    return fallback;
   }
   return fallback;
 }

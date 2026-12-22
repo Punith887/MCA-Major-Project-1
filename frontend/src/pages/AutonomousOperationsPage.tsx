@@ -1,3 +1,4 @@
+import { useCapabilities } from "../services/capabilities";
 import { useEffect, useRef, useState } from "react";
 import Comparison from "../components/Comparison";
 import { Link } from "react-router-dom";
@@ -83,6 +84,7 @@ export default function AutonomousOperationsPage() {
     } catch { setError("Emergency stop was not confirmed. Refresh controls and retry."); }
     finally { stopInFlight.current = false; setStopping(false); setRefresh(n => n + 1); }
   }
+  const { available, error: discoveryError } = useCapabilities();
   const [showArchive, setShowArchive] = useState(false);
   const disabled = busy || stopping || loading || !data || data.control.effective_disabled;
   return <div className="space-y-5">
@@ -91,11 +93,13 @@ export default function AutonomousOperationsPage() {
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="flex items-end gap-4"><label className="flex-1">Project<select className={input} value={project} disabled={busy || stopping} onChange={e => { setProject(e.target.value); setResource(""); setIncident(""); setAlert(""); setArticle(""); setOffset(0); setError(""); }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button disabled={busy || loading || !project} onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh</button></div>
-    {user?.role === "admin" && <details className="panel p-4" onToggle={e => setShowArchive(e.currentTarget.open)}>
+    {discoveryError && <p role="alert">{discoveryError}</p>}
+    {available && !available.comparison && <p className="panel p-4">Manual DevOps vs Intelligent AIOps comparison evidence is unavailable on this server.</p>}
+    {available?.archive && user?.role === "admin" && <details className="panel p-4" onToggle={e => setShowArchive(e.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold">View isolated GCP comparison</summary>
       {showArchive && <Comparison project="isolated" revision={refresh}/>}
     </details>}
-    {project && <Comparison key={project} project={project} revision={refresh}/> }
+    {available?.comparison && project && <Comparison key={project} project={project} revision={refresh}/> }
     {loading && <p role="status">Loading operations...</p>}
     {!loading && !project && <p>No projects available.</p>}
     {data && <>

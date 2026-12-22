@@ -6,6 +6,8 @@ import {afterEach, expect, it, vi} from "vitest";
 import {FeaturePage} from "../pages/FeaturePages";
 import {api} from "../services/api";
 
+const features = vi.hoisted(() => ({catalog:true, preferences:false, project:false, profile:false, auditProject:false}));
+vi.mock("../services/capabilities", () => ({useCapabilities: () => ({available:features})}));
 vi.mock("../context/AuthContext", () => ({useAuth: () => ({user:{role:"devops_engineer"}})}));
 vi.mock("../services/api", () => ({api:{get:vi.fn(),post:vi.fn()},getApiErrorMessage:()=>"Failed"}));
 afterEach(() => {cleanup(); vi.resetAllMocks(); vi.restoreAllMocks();});
@@ -63,4 +65,21 @@ it("requests the exact approved build for a second compatible service", async ()
   expect((await screen.findByText(candidate.repository)).getAttribute("href")).toBe(candidate.repository+"/commit/abc");
   await userEvent.click(screen.getByText("Approve deployment"));
   expect(api.post).toHaveBeenCalledWith("/management/catalog/approved/deploy",null,{params:{expected:undefined}});
+});
+
+it("skips absent preferences and retains production controls", async () => {
+  vi.mocked(api.get).mockImplementation(async path => ({data:path==="/projects" ? [{id:"p",name:"Test"}] : []}));
+  render(<MemoryRouter><FeaturePage title="Settings"/></MemoryRouter>);
+  await screen.findByText(/Project preferences are unavailable/);
+  expect(screen.queryByText("Save profile")).toBeNull();
+  expect(screen.queryByText("Save project")).toBeNull();
+  expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("preferences"),expect.anything());
+  expect(api.get).toHaveBeenCalledWith("/remediation/projects/p/control",expect.anything());
+});
+
+it("hides the project filter when the server would ignore it", async () => {
+  vi.mocked(api.get).mockResolvedValue({data:[]});
+  render(<FeaturePage title="Audit Logs"/>);
+  await screen.findByText("No matching events.");
+  expect(screen.queryByLabelText("Project UUID")).toBeNull();
 });

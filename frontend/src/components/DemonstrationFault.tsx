@@ -19,6 +19,7 @@ export default function DemonstrationFault({ resourceId, canManage }: { resource
   const sequence = useRef(0);
   useEffect(() => () => { ++sequence.current; }, []);
   async function control(action: "sustain" | "activate" | "probe" | "stop" | "status" | "verify" | "detect") {
+    if (import.meta.env.VITE_DEMO_LOCKED === "true" && action !== "stop" && action !== "detect") return;
     if (action === "activate" || action === "sustain") return;
     if (!canManage || (busy && action !== "stop")) return;
     const request = ++sequence.current;
@@ -44,7 +45,7 @@ export default function DemonstrationFault({ resourceId, canManage }: { resource
       {([ ["detect", "Establish baseline / detect manually"], ["status", "Read fault status"], ["activate", "Arm for 60 seconds"], ["sustain", "Start sustained checkout fault"], ["probe", "Send one probe"],
         ["stop", "Stop fault"], ["verify", "Verify probe recovery"] ] as const).map(([action, label]) =>
         <button key={action} className="rounded border px-3 py-2 disabled:opacity-50"
-          disabled={!canManage || (busy && action !== "stop") || action === "activate" || action === "sustain"} onClick={() => void control(action)}>{label}</button>)}
+          disabled={(import.meta.env.VITE_DEMO_LOCKED === "true" && action !== "stop" && action !== "detect") || !canManage || (busy && action !== "stop") || action === "activate" || action === "sustain"} onClick={() => void control(action)}>{label}</button>)}
     </div>
     {busy && <p role="status">Awaiting controller confirmation...</p>}
     {error && <p role="alert">{error}</p>}

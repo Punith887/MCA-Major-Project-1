@@ -6,6 +6,7 @@ import AutonomousOperationsPage from "../pages/AutonomousOperationsPage";
 import { api } from "../services/api";
 import * as operations from "../services/remediation";
 
+vi.mock("../services/capabilities", () => ({useCapabilities: () => ({available:{comparison:false, archive:false}})}));
 const auth = vi.hoisted(() => ({ role: "admin" }));
 vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ user: { role: auth.role } }) }));
 vi.mock("../services/remediation", () => ({ loadOperations: vi.fn(), propose: vi.fn(), decide: vi.fn(), execute: vi.fn(), changeControl: vi.fn(), reconcile: vi.fn() }));
@@ -160,4 +161,11 @@ it("blocks automatic restart authorization even if provisioned", async () => {
   expect((arm as HTMLButtonElement).disabled).toBe(true);
   expect(post).not.toHaveBeenCalled();
   expect(operations.execute).not.toHaveBeenCalled();
+});
+
+it("does not request comparison evidence on legacy production", async () => {
+  mount();
+  await screen.findByText(/comparison evidence is unavailable/);
+  await screen.findByText("Execution controls");
+  expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("comparison"),expect.anything());
 });
