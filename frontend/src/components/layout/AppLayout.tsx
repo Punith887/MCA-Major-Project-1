@@ -31,7 +31,7 @@ export function AppLayout() {
   const title = location.hash === "#projects" && location.pathname === "/monitoring"
     ? "Projects & resources" : pageTitles[location.pathname] ?? "Workspace";
   useEffect(() => {
-    document.title = title + " ? AIOps Intelligence";
+    document.title = title + " · AIOps Intelligence";
     if (!location.hash) window.scrollTo(0, 0);
   }, [title, location.key, location.hash]);
 
@@ -43,7 +43,7 @@ export function AppLayout() {
         <div className="relative w-fit">
           <Sidebar onNavigate={() => drawer.current?.close()}/>
           <button className="absolute right-2 top-5 text-white" aria-label="Close navigation"
-            onClick={() => drawer.current?.close()}>?</button>
+            onClick={() => drawer.current?.close()}>&times;</button>
         </div>
       </dialog>
       <main className="workspace min-w-0 flex-1" data-page={location.pathname}>

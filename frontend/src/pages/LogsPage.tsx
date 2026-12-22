@@ -166,11 +166,11 @@ function AdminLogsPage() {
             <summary className="max-w-[360px] truncate" title={event.message}>{event.message}</summary>
             <div className="mt-2 space-y-1 whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-3">
               <p>{event.message}</p>
-              <p>Event ID ? {event.event_id}</p>
-              <p>Request ? {event.request_id ?? "Unavailable"}</p>
-              <p>Category ? {event.category}</p>
-              <p>Method ? {event.method ?? "Unavailable"}</p>
-              {event.error_category && <p>Error ? {event.error_category}</p>}
+              <p>Event ID &middot; {event.event_id}</p>
+              <p>Request &middot; {event.request_id ?? "Unavailable"}</p>
+              <p>Category &middot; {event.category}</p>
+              <p>Method &middot; {event.method ?? "Unavailable"}</p>
+              {event.error_category && <p>Error &middot; {event.error_category}</p>}
             </div>
           </details></td><td className="px-5 py-4 text-slate-500">{event.status_code ?? "—"}</td><td className="px-5 py-4 text-xs text-slate-500">{event.incident_id ?? "—"}</td></tr>)}</tbody></table></div>{visibleEvents.length === 0 && <p className="px-5 py-10 text-center text-sm text-slate-500">No logs match the selected filters.</p>}</section>
       </>}

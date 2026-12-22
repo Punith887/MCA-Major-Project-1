@@ -180,7 +180,7 @@ export default function MonitoringPage() {
                 id="prometheus-job"
                 required
                 maxLength={120}
-                pattern="[A-Za-z0-9_.:-]+"
+                pattern="[A-Za-z0-9_.:\-]+"
                 value={prometheusJob}
                 onChange={(event) => setPrometheusJob(event.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand"

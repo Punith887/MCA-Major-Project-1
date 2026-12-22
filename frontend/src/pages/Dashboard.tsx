@@ -145,7 +145,7 @@ export default function Dashboard() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-brand">{DEPLOYMENT_LABEL}</p>
           <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">Operations overview</h2>
-          <p className="mt-1 text-sm text-slate-500">Resource snapshot {updated ? updated.toLocaleString() : "pending"} ? Host telemetry refreshes every 15s</p>
+          <p className="mt-1 text-sm text-slate-500">Resource snapshot {updated ? updated.toLocaleString() : "pending"} &middot; Host telemetry refreshes every 15s</p>
         </div>
         <Link className="primary-button gap-2 px-4" to="/monitoring">Infrastructure <ArrowUpRight size={15}/></Link>
       </section>
@@ -164,10 +164,10 @@ export default function Dashboard() {
                 ? forecast[metric].predictions.find(point => point.minutes === minutes)?.risk : undefined;
               const tone = !risk ? "bg-slate-100" : risk === "normal" ? "bg-emerald-50 text-emerald-700"
                 : risk === "moderate" ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700";
-              return <span key={minutes} className={"rounded-md px-2 py-1 " + tone}>{minutes}m ? {risk ?? "unavailable"}</span>;
+              return <span key={minutes} className={"rounded-md px-2 py-1 " + tone}>{minutes}m &middot; {risk ?? "unavailable"}</span>;
             })}
           </div>)}
-        <Link className="text-xs font-semibold text-brand" to="/predictions">View models ?</Link>
+        <Link className="text-xs font-semibold text-brand" to="/predictions">View models &nearr;</Link>
       </section>
       {!overview && !error ? (
         <Skeleton label="Loading dashboard data..."/>
