@@ -1,8 +1,6 @@
 # MiniShop — Phases B and C
 
-Standalone FastAPI and HTML/CSS/JavaScript demo. Exactly three products, local SVG
-illustrations, cart editing, Buy Now (add one and review the cart), and simulated
-checkout. No payment or personal information is collected. All prices and totals
+Standalone FastAPI and HTML/CSS/JavaScript demo. Three original accessories and ten menswear looks with five size-specific SKUs per look. The storefront uses ten locally encoded WebP photographs generated for this project. Buy now adds the selected item and opens the cart for review before simulated checkout. No payment or personal information is collected. All prices and totals
 come from the server in integer INR.
 
 ## Local execution
@@ -23,14 +21,15 @@ Open http://127.0.0.1:8010. Run focused tests with:
 
 ## API and limits
 
-- `GET /health`, `GET /api/products`, `GET /api/cart`.
+- `GET /health`, `GET /api/products` (original catalogue), `GET /api/cart`.
+- `GET /api/products?collection=menswear` returns ten looks. Send the SKU from each look's sizes map as product_id. Different sizes are separate cart lines.
 - `POST /api/cart/add`, `/api/cart/update`: `{ "product_id": "headphones", "quantity": 1 }`.
 - `POST /api/cart/remove`: `{ "product_id": "headphones" }`.
 - `POST /api/checkout`: `{}`. Confirms the entire cart, clears it atomically, and returns a simulated order.
 - POST requests require `X-MiniShop-Request: 1`. Cross-origin access is not enabled.
 - Opaque HttpOnly, SameSite=Strict session cookie. Set `MINISHOP_SECURE_COOKIE=true`
   before any future HTTPS audience deployment; false permits loopback HTTP development.
-- Maximum 256 sessions, one-hour sliding inactivity expiry, three distinct products,
+- Maximum 256 sessions, one-hour sliding inactivity expiry,
   ten units per product, and 1 KiB request bodies (including streamed bodies).
 - Expired sessions are reclaimed on cart access. Capacity exhaustion returns 503.
 - Carts are in memory and disappear on restart. Use exactly one worker. Different
@@ -161,3 +160,38 @@ Rollback: under separate deployment approval omit the demo overlay and recreate
 only MiniShop, or restore the recorded prior image. This changes identity again;
 never delete old resources/incidents or volumes. Remove the external secret only
 when explicitly authorized. No production alert/incident behavior is changed.
+
+## Private menswear preview
+
+The GCP preview uses the isolated Compose project `minishop-lookbook` in
+`~/minishop-lookbook`. It has no published ports, private demo credentials or
+production log mounts. Production remains on its original image because its
+read-only app filesystem and pinned runtime ID preclude an in-place upgrade.
+Replacing production requires a separate coordinated monitoring rebind.
+
+To reconnect after the two-hour tunnel expires, confirm the preview address
+on the VM with the command below. Recheck after any container recreation.
+
+```sh
+sudo docker inspect minishop-lookbook-minishop-1 --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'
+```
+
+From Windows, substitute the confirmed address if it changed. The separate
+loopback address leaves the existing production forward untouched.
+
+```powershell
+gcloud.cmd compute ssh yadavpunith390@aiops-server-01 --zone asia-south1-a --tunnel-through-iap --quiet --ssh-flag="-L" --ssh-flag="127.0.0.2:8011:172.17.0.2:8010" --command "sleep 7200"
+```
+
+Open http://127.0.0.2:8011/ on the same Windows device. A phone needs its own
+authorized access path. Never forward metrics, private controls or Docker.
+
+To roll the preview back on the VM, use its saved previous Compose configuration.
+The already deployed production stack is independent of this preview.
+
+```sh
+cd ~/minishop-lookbook
+sudo docker compose -p minishop-lookbook -f rollback.yml up -d --no-deps --no-build --pull never minishop
+```
+
+To return to the verified preview, substitute `candidate.yml` for `rollback.yml`.

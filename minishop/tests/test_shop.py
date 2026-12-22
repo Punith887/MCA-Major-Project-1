@@ -324,3 +324,21 @@ def test_sustained_private_expiry_stop_and_cooldown():
         now[0] += 1
         assert client.post("/demo/probe").status_code == 200
         assert not metrics.faults.snapshot()
+
+
+def test_menswear_variants_and_legacy_cart(client):
+    looks = client.get("/api/products?collection=menswear").json()["products"]
+    assert len(looks) == len({item["image"] for item in looks}) == 10
+    for product in looks:
+        image = client.get(product["image"])
+        assert image.status_code == 200 and image.content[8:12] == b"WEBP"
+    small, large = (looks[0]["sizes"][key] for key in ("S", "L"))
+    assert add(client, small).status_code == 200
+    assert add(client, large).status_code == 200
+    assert add(client, "watch").status_code == 200
+    assert add(client, "suede-xx").status_code == 404
+    assert client.post("/api/cart/update", json={"product_id": large, "quantity": 2}).is_success
+    order = client.post("/api/checkout", json={}).json()
+    assert order["simulated"] and order["total"] == looks[0]["price"] * 3 + 1499
+    assert [row.get("size") for row in order["items"]] == ["S", "L", None]
+    assert not client.get("/api/cart").json()["items"]

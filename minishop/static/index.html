@@ -1,9 +1,67 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MiniShop</title><link rel="stylesheet" href="/static/styles.css"><script src="/static/shop.js" defer></script></head>
-<body><header><a href="/" class="brand">MiniShop</a><a href="#cart">Your cart (<span id="count">0</span>)</a></header>
-<main><section class="intro"><p class="eyebrow">THREE GOOD PICKS. ZERO COMPLICATIONS.</p><h1>A little upgrade<br>to your everyday.</h1><p>A demo shop — no real payments or deliveries.</p></section>
-<div id="message" role="status" aria-live="polite">Loading shop…</div>
-<section id="products" class="products" aria-label="Products"></section>
-<section id="cart" class="cart"><h2>Your shopping cart</h2><p>Up to 10 of each product. Carts expire after one hour of inactivity.</p><div id="cart-items">Loading cart…</div><div class="total"><strong>Total</strong><strong id="total">₹0</strong></div><button id="checkout" disabled>Place demo order</button><p class="note">Buy Now adds one item and opens your entire cart for review.</p></section>
-<section id="confirmation" hidden tabindex="-1" aria-label="Order confirmation"></section>
-</main><footer>MiniShop · AIOps demonstration · No personal details required</footer></body></html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf9f6">
+  <title>MiniShop — Men's Collection</title>
+  <link rel="icon" href="/static/look-1.webp">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/shop.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">MiniShop</a>
+    <nav aria-label="Store">
+      <button id="looks" aria-current="page">Try the Look</button>
+      <button id="collection">Collection</button>
+      <button id="extras">Accessories</button>
+    </nav>
+    <div class="tools">
+      <button id="saved" aria-label="Saved looks"><svg viewBox="0 0 24 24"><path d="M12 20.5 3.3 12C-2 5.5 6.5-.5 12 6.2 17.5-.5 26 5.5 20.7 12Z"/></svg></button>
+      <button id="bag"><svg viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7Zm4 2V6a4 4 0 0 1 8 0v3"/></svg>Cart (<span id="count">0</span>)</button>
+    </div>
+  </header>
+  <div id="loading" role="status">Preparing the collection…</div>
+  <div id="failure" role="alert" hidden>We couldn't load the store. <button id="retry">Try again</button></div>
+  <main hidden>
+    <section class="gallery" aria-label="Menswear looks" aria-roledescription="carousel">
+      <div class="intro">
+        <span class="kicker">Men's collection</span>
+        <h1>Try the <em>Look</em></h1>
+      </div>
+      <div id="stage" tabindex="0" aria-label="Use arrow keys or swipe to change looks">
+        <div id="models"></div>
+        <button id="previous" class="circle" aria-label="Previous look"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+        <button id="next" class="circle" aria-label="Next look"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="strip" aria-label="Choose a look" id="strip"></div>
+    </section>
+    <section class="details" aria-label="Shop this look">
+      <div class="row">
+        <div class="kicker">Look <strong id="number"></strong> <span class="rule"></span> 10</div>
+        <button id="save" aria-label="Save this look" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20.5 3.3 12C-2 5.5 6.5-.5 12 6.2 17.5-.5 26 5.5 20.7 12Z"/></svg></button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="name"></h2><p id="price"></p>
+        <p id="description"></p>
+        <div class="colour"><span id="swatch"></span><span id="colour"></span></div>
+      </div>
+      <div class="row sizing"><strong>Select size</strong><button id="guide" class="under">Size guide</button></div>
+      <div id="sizes" role="group" aria-label="Choose size"></div>
+      <p id="selection" role="status"></p>
+      <button id="add" class="primary">Add to Cart <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button id="buy" class="secondary">Buy now</button>
+      <details><summary>Fit &amp; styling</summary><p id="fit"></p></details>
+      <details><summary>Shopping information</summary><p>Prices are in Indian rupees. This is a simulated checkout. There is no payment, delivery or collection of personal details.</p></details>
+    </section>
+  </main>
+  <dialog id="drawer" aria-labelledby="title">
+    <div class="row drawer-head"><h2 id="title"></h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+    <div id="content"></div>
+    <p id="notice" role="status"></p>
+    <div id="actions"></div>
+  </dialog>
+  <noscript>Enable JavaScript to browse and shop.</noscript>
+</body>
+</html>

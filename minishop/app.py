@@ -32,6 +32,32 @@ PRODUCTS = (
     {"id": "speaker", "name": "Bluetooth Speaker", "price": 799, "image": "/static/speaker.svg"},
 )
 CATALOG = {p["id"]: p for p in PRODUCTS}
+# Size-specific SKUs let the existing cart keep separate rows without changing
+# its request schema or trusting prices supplied by the browser.
+MENSWEAR = (
+    ("suede", "Suede Blouson", 6490, "Sand", "A soft suede finish, dropped shoulders and a neat zip front. Cut to sit just above the hip."),
+    ("heavy", "Heavyweight Tee", 1790, "Washed black", "A substantial cotton jersey with a wide crew neck and a boxy drape through the body."),
+    ("tailored", "Double-Breasted Suit", 12990, "Charcoal", "Structured shoulders, peak lapels and a gently tapered waist, paired with straight trousers."),
+    ("polo", "Open-Knit Polo", 2490, "Ivory", "An airy textured knit with a relaxed collar, ribbed hem and short sleeves."),
+    ("denim", "Denim Trucker", 3990, "Deep indigo", "A cropped denim jacket with contrast stitching, twin chest pockets and a generous sleeve."),
+    ("coat", "Longline Overcoat", 8990, "Espresso", "A softly tailored coat with notch lapels and room for layers. Falls below the knee."),
+    ("stripe", "Striped Linen Shirt", 2690, "Sky blue", "Light linen with a fine stripe and an easy open collar. Wear loose or tucked in."),
+    ("hood", "Relaxed Hoodie", 2990, "Grey marl", "Soft brushed fleece, a roomy hood and a dropped shoulder for an oversized fit."),
+    ("linen", "Linen Suit", 9990, "Taupe", "A soft, unstructured blazer with matching relaxed trousers in a textured linen weave."),
+    ("field", "Utility Overshirt", 3490, "Olive", "A cotton twill layer with a straight hem and workwear pockets. Designed to wear over a tee."),
+)
+LOOKS = [
+    {"id": key, "name": name, "price": price, "colour": colour, "description": description,
+     "image": f"/static/look-{index}.webp",
+     "sizes": {size: f"{key}-{size.lower()}" for size in ("XS", "S", "M", "L", "XL")}}
+    for index, (key, name, price, colour, description) in enumerate(MENSWEAR, 1)
+]
+SKUS = {
+    sku: {"id": sku, "name": look["name"], "image": look["image"],
+          "price": look["price"], "size": size, "colour": look["colour"]}
+    for look in LOOKS for size, sku in look["sizes"].items()
+}
+SKUS.update(CATALOG)
 COOKIE = "minishop_session"
 TTL = 3600
 MAX_SESSIONS = 256
@@ -123,11 +149,11 @@ def create_app(*, clock=time.monotonic):
         return sessions[sid]["items"]
 
     def summary(items):
-        rows = [{**CATALOG[key], "quantity": qty, "subtotal": CATALOG[key]["price"] * qty} for key, qty in items.items()]
+        rows = [{**SKUS[key], "quantity": qty, "subtotal": SKUS[key]["price"] * qty} for key, qty in items.items()]
         return {"items": rows, "item_count": sum(items.values()), "total": sum(row["subtotal"] for row in rows), "currency": "INR"}
 
     def validate(product_id):
-        if product_id not in CATALOG:
+        if product_id not in SKUS:
             raise HTTPException(404, "Product not found.")
 
     @app.get("/health")
@@ -141,8 +167,8 @@ def create_app(*, clock=time.monotonic):
         return JSONResponse({"status": "unavailable" if unavailable else "ok"}, 503 if unavailable else 200)
 
     @app.get("/api/products")
-    def products():
-        return {"products": PRODUCTS, "currency": "INR"}
+    def products(collection: str = ""):
+        return {"products": LOOKS if collection == "menswear" else PRODUCTS, "currency": "INR"}
 
     @app.get("/api/cart")
     def get_cart(request: Request, response: Response):
