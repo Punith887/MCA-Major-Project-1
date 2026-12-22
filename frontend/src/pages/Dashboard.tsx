@@ -167,7 +167,7 @@ export default function Dashboard() {
               return <span key={minutes} className={"rounded-md px-2 py-1 " + tone}>{minutes}m &middot; {risk ?? "unavailable"}</span>;
             })}
           </div>)}
-        <Link className="text-xs font-semibold text-brand" to="/predictions">View models &nearr;</Link>
+        <Link className="inline-flex items-center gap-1 text-xs font-semibold text-brand" to="/predictions">View models <ArrowUpRight size={14} aria-hidden="true" /></Link>
       </section>
       {!overview && !error ? (
         <Skeleton label="Loading dashboard data..."/>
