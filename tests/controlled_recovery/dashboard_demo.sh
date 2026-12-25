@@ -26,7 +26,7 @@ mkdir -m 700 "$work"
 cd "$work"
 net=$(basename "$work")
 ids=()
-backend="" observer="" shop="" broker="" pg=""
+backend="" observer="" shop="" broker="" pg="" access_pid=""
 mkdir control socket fixtures demo-socket stats-socket
 touch active control/STOP
 chmod 755 fixtures socket
@@ -49,6 +49,7 @@ appsecret=$(openssl rand -hex 32)
 "${d[@]}" network create --internal "$net" >/dev/null
 cleanup(){
   set +e
+  if [[ -n "$access_pid" ]]; then kill "$access_pid" 2>/dev/null || true; wait "$access_pid" 2>/dev/null || true; fi
   sudo touch "$work/control/STOP"
   [[ ! -e "$work/active" ]] || rm -f "$work/active"
   if [[ -n "$pg" ]]; then
@@ -72,7 +73,7 @@ base=("${d[@]}" run -d --network "$net" --pull never --pids-limit 128 --cap-drop
 readbase=("${base[@]}" --read-only --tmpfs /tmp:rw,size=64m,mode=1777)
 labels=(--label "com.docker.compose.project=$net")
 shop=$("${readbase[@]}" --name "$net-shop" --network-alias minishop "${labels[@]}" --label com.docker.compose.service=minishop \
-  --memory 256m --publish 127.0.0.1:18011:8010 \
+  --memory 256m \
   -e ENVIRONMENT=test -e MINISHOP_DEMO_ENABLED=true -e MINISHOP_SUSTAINED_DEMO_ENABLED=true \
   -e MINISHOP_DEMO_SOCKET_ENABLED=true -e MINISHOP_DEMO_SOCKET_GID=19013 -e MINISHOP_CHECKOUT_DEMO_ENABLED=false \
   -v "$work/demo-socket:/run/minishop-demo" -v "$work/fixtures/demo:/run/secrets/minishop_demo:ro" aiops-demo-minishop:isolated)
@@ -166,18 +167,100 @@ EOF
   -v "$work/fixtures:/fixtures:ro" -v "$repo/tests/controlled_recovery/dashboard_seed.py:/app/demo_seed.py:ro" \
   --entrypoint sh aiops-demo-backend:isolated -ec 'alembic upgrade head; python -B /app/demo_seed.py'
 backend=$("${readbase[@]}" --name "$net-backend" --network-alias backend "${labels[@]}" --label com.docker.compose.service=backend \
-  --memory 2048m --publish 127.0.0.1:18000:8000 --group-add 19013 \
+  --memory 2048m --group-add 19013 \
   --env-file "$work/backend.env" -v "$work/fixtures:/fixtures:ro" -v "$work/demo-socket:/run/minishop-demo:ro" \
   --entrypoint uvicorn aiops-demo-backend:isolated app.main:app --host 0.0.0.0 --port 8000 --workers 1)
 ids+=("$backend")
 front=$("${base[@]}" --name "$net-front" --network-alias frontend "${labels[@]}" --label com.docker.compose.service=frontend \
-  --memory 1024m --publish 127.0.0.1:15173:5173 aiops-demo-frontend:isolated)
+  --memory 1024m aiops-demo-frontend:isolated)
 ids+=("$front")
-for pair in "$shop 8010/tcp 127.0.0.1:18011" "$backend 8000/tcp 127.0.0.1:18000" "$front 5173/tcp 127.0.0.1:15173"; do
-  read -r id socket address <<< "$pair"
-  [[ $("${d[@]}" port "$id" "$socket") == "$address" ]]
-done
+# Docker Engine can suppress port publishing on an --internal network.
+# Keep it internal: forward only the three fixed app addresses on host loopback.
 [[ $("${d[@]}" network inspect "$net" --format '{{.Internal}}') == true ]]
+for id in "$shop" "$backend" "$front"; do
+  published=$("${d[@]}" port "$id")
+  [[ -z "$published" ]] || { echo 'Unexpected Docker published ports; STOP.' >&2; exit 1; }
+done
+ip_for() { "${d[@]}" inspect --format "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$1"; }
+shop_ip=$(ip_for "$shop")
+backend_ip=$(ip_for "$backend")
+front_ip=$(ip_for "$front")
+python3 -B -u - "$front_ip" "$backend_ip" "$shop_ip" >access.log 2>&1 <<'PY_RELAY' &
+"""Bounded, loopback-only TCP relay to this run's three internal container IPs."""
+import asyncio
+import ipaddress
+import sys
+
+targets = [(15173, sys.argv[1], 5173), (18000, sys.argv[2], 8000),
+           (18011, sys.argv[3], 8010)]
+private = tuple(ipaddress.ip_network(net) for net in
+                ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+assert len({ip for _, ip, _ in targets}) == 3
+for _, ip, _ in targets:
+    assert any(ipaddress.IPv4Address(ip) in net for net in private)
+active = 0
+
+async def pump(reader, writer):
+    while data := await asyncio.wait_for(reader.read(65536), 180):
+        writer.write(data)
+        await asyncio.wait_for(writer.drain(), 10)
+    if writer.can_write_eof():
+        writer.write_eof()
+
+async def forward(reader, writer, ip, port):
+    global active
+    if active >= 48:
+        writer.close()
+        return
+    active += 1
+    upstream = None
+    tasks = []
+    try:
+        remote, upstream = await asyncio.wait_for(asyncio.open_connection(ip, port), 4)
+        tasks = [asyncio.create_task(pump(reader, upstream)),
+                 asyncio.create_task(pump(remote, writer))]
+        await asyncio.gather(*tasks)
+    except (OSError, TimeoutError, ConnectionError):
+        pass
+    finally:
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if upstream is not None:
+            upstream.close()
+        writer.close()
+        active -= 1
+
+async def main():
+    servers = []
+    try:
+        for listen, ip, port in targets:
+            server = await asyncio.start_server(
+                lambda r, w, ip=ip, port=port: forward(r, w, ip, port),
+                "127.0.0.1", listen, limit=65536)
+            servers.append(server)
+        print("Loopback relay ready")
+        await asyncio.sleep(1200)
+    finally:
+        for server in servers:
+            server.close()
+        await asyncio.gather(*(server.wait_closed() for server in servers))
+
+asyncio.run(main())
+PY_RELAY
+access_pid=$!
+for i in {1..10}; do
+  if grep -qx 'Loopback relay ready' access.log; then break; fi
+  kill -0 "$access_pid" 2>/dev/null || { cat access.log >&2; exit 1; }
+  sleep 1
+done
+grep -qx 'Loopback relay ready' access.log
+for port in 15173 18000 18011; do
+  listeners=$(ss -ltnH "sport = :$port" | awk '{print $4}')
+  [[ "$listeners" == "127.0.0.1:$port" ]] || { echo "Unsafe listener on $port; STOP." >&2; exit 1; }
+done
+echo 'Private loopback relay started. Checking application health and fresh telemetry.'
 ready=0
 for i in {1..60}; do
   if curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:18011/health >/dev/null &&
