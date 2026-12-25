@@ -100,11 +100,15 @@ with SessionLocal() as db:
     events = Path("/tmp/journeys.jsonl")
     thread = Thread(target=record, args=(events,), daemon=True)
     thread.start()
+    if os.environ.get("AUDIENCE_DEMO") == "1":
+        print("AUDIENCE BASELINE • Manual DevOps • checkout should work", flush=True)
     time.sleep(11)
     assert control("sustain")["armed"]
     started = time.time()
     assert control("probe")["http_status"] == 500
     first = time.time()
+    if os.environ.get("AUDIENCE_DEMO") == "1":
+        print("AUDIENCE BEFORE • Manual DevOps • actual checkout HTTP 500; try checkout now", flush=True)
     try:
         control("sustain")
     except HTTPException as exc:
@@ -122,6 +126,8 @@ with SessionLocal() as db:
     mode("aiops")
     assert arm()["enabled"]
     switched = time.time()
+    if os.environ.get("AUDIENCE_DEMO") == "1":
+        print("AUDIENCE INTELLIGENT AIOPS • one isolated restart authorized; waiting for real evidence", flush=True)
     first_detection = None
     while time.time() - started < 110:
         assert control("probe")["http_status"] == 500
@@ -136,6 +142,8 @@ with SessionLocal() as db:
     assert row and row.state == "SUCCEEDED", row.result if row else "No execution"
     assert row.health["started_at"] < started + 120 and row.health["recovery_claimed"]
     assert not control("status")["armed"] and control("probe")["http_status"] == 200
+    if os.environ.get("AUDIENCE_DEMO") == "1":
+        print("AUDIENCE AFTER • recovery verified • reload, add a product, and complete checkout", flush=True)
     proof = db.get(RemediationProposal, row.proposal_id).policy["autonomous"]
     times = [p["sample_time"] for p in proof["samples"]]
     assert len(times) == 3 and all(0 < b-a <= 30 for a,b in zip(times, times[1:]))
@@ -158,3 +166,8 @@ with SessionLocal() as db:
     assert db.scalars(select(RemediationExecution)).one().id == row.id
     assert db.scalar(select(AuditLog).where(AuditLog.action == "demo_fault_requested"))
     print("PASS one restart, budget, audit and customer recovery")
+    # Do not retain any fault or restart authorization for the audience window.
+    # Keep the disposable recovered storefront visible briefly, then run.sh cleans up.
+    if os.environ.get("AUDIENCE_DEMO") == "1":
+        print("AUDIENCE COMPLETE • verified checkout success • isolated shop available for 30 more seconds", flush=True)
+        time.sleep(30)

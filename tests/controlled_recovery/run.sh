@@ -2,10 +2,29 @@
 set -euo pipefail
 [[ $PWD =~ ^/tmp/phase12-[a-f0-9]{12}$ ]]
 net=${PWD##*/}
+# Opt-in audience access only on this disposable fixture, never production.
+AUDIENCE_DEMO=${AUDIENCE_DEMO:-0}
+[[ "$AUDIENCE_DEMO" =~ ^[01]$ ]]
+audience=()
+if [[ "$AUDIENCE_DEMO" == 1 ]]; then
+  [[ ${1:-} == auto13c && ${PAIR_TRIAL:-0} == 0 && -t 0 ]]
+  command -v curl >/dev/null
+  # Fixed loopback-only shopper port. No API, metrics, database or control ports.
+  audience=(--publish 127.0.0.1:18011:8010 -v "$PWD/minishop/static:/app/static:ro")
+fi
 test ! -e active
 umask 077
 ids=()
 d=(sudo docker)
+if [[ "$AUDIENCE_DEMO" == 1 ]]; then
+  # The audience variant is for a dedicated disposable Docker daemon only.
+  # Existing containers (even stopped) mean this is not a clean validator.
+  existing=$("${d[@]}" ps -aq)
+  if [[ -n "$existing" ]]; then
+    printf 'Refusing audience demo: this Docker host contains existing containers. Use a dedicated isolated validator.\n' >&2
+    exit 1
+  fi
+fi
 "${d[@]}" network create --internal "$net" >/dev/null
 cleanup(){
   if [[ -f active ]]; then unlink active; fi
@@ -70,8 +89,21 @@ elif [[ ${1:-} == auto* ]]; then
 fi
 shop=$("${base[@]}" -d --network-alias minishop --memory 192m --cpus .4 --tmpfs /tmp:rw,size=8m,mode=1777 \
  --label "com.docker.compose.project=$net" --label com.docker.compose.service=minishop \
- "${demo[@]}" -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
+ "${demo[@]}" "${audience[@]}" -e MINISHOP_CHECKOUT_DEMO_ENABLED=false mca-major-project-1-minishop:validation-74cced5)
 ids+=("$shop")
+if [[ "$AUDIENCE_DEMO" == 1 ]]; then
+  [[ $("${d[@]}" port "$shop" 8010/tcp) == "127.0.0.1:18011" ]]
+  [[ $("${d[@]}" network inspect "$net" --format '{{.Internal}}') == true ]]
+  health=""
+  for i in {1..30}; do
+    if health=$(curl --noproxy '*' --fail --silent --max-time 2 http://127.0.0.1:18011/health) && [[ "$health" == '{"status":"ok"}' ]]; then break; fi
+    sleep 1
+  done
+  [[ "$health" == '{"status":"ok"}' ]]
+  # Abort before any fault if the controller accidentally shares the shopper listener.
+  [[ $(curl --noproxy '*' --silent --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:18011/demo/status) == 404 ]]
+  printf '\nIsolated MiniShop (NO public site): http://127.0.0.1:18011/\n'
+fi
 jq -n --arg r "$rid" --arg p "$project" --arg id "$shop" --arg n "$net" '{service:"minishop",compose_project:$n,runtime_id:$id,project_id:$p,resource_id:$r}' >fixtures/binding
 cat >prom.yml <<EOF
 global:
@@ -107,10 +139,15 @@ broker=$("${base[@]}" -d --network-alias restart-broker --memory 64m --cpus .2 -
 ids+=("$broker")
 sleep 2
 sudo docker logs "$broker"
+if [[ "$AUDIENCE_DEMO" == 1 ]]; then
+  printf 'Open the isolated shop in your browser. Choose a product and be ready to check out.\n'
+  printf 'The audience window runs automatically: baseline, Manual DevOps fault, then Intelligent AIOps recovery.\n'
+  read -r -t 60 -p 'Press Enter when ready (60 seconds maximum): ' _
+fi
 "${py[@]}" -v "$PWD/fixtures:/fixtures:ro" --user 10001:10001 -v "${exercise_mount:-$PWD/control}:/control" -v "$PWD/tests/controlled_recovery:/exercise:ro" \
  -e PROMETHEUS_URL=http://prometheus:9090 -e REMEDIATION_READONLY_ENABLED=true -e REMEDIATION_RESTART_ENABLED=true \
  -e REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key -e REMEDIATION_RESOURCE_ID="$rid" -e REMEDIATION_RUNTIME_ID="$shop" \
- "${extra[@]}" -e PAIR_TRIAL="${PAIR_TRIAL:-0}" -e SCENARIO="${1:-all}" "$image" -ec 'if [ "$SCENARIO" = auto13c ]; then python -u /exercise/sustained.py; elif echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
+ "${extra[@]}" -e PAIR_TRIAL="${PAIR_TRIAL:-0}" -e AUDIENCE_DEMO="$AUDIENCE_DEMO" -e SCENARIO="${1:-all}" "$image" -ec 'if [ "$SCENARIO" = auto13c ]; then python -u /exercise/sustained.py; elif echo "$SCENARIO" | grep -q "^auto"; then python -u /exercise/autonomous.py; else python -u /exercise/exercise.py; fi; cat /sys/fs/cgroup/memory.peak'
 cat relay.log
 test "$(grep -cx 'isolated restart status 204' relay.log)" = 1
 for id in "$broker" "$shop"; do sudo docker exec "$id" cat /sys/fs/cgroup/memory.peak; done
