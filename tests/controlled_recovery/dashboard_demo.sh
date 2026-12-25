@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Dedicated, disposable GCP test VM only. Never run this on production.
+set -Eeuo pipefail
+trap 'echo "Demo setup stopped at line $LINENO. No further actions will be taken." >&2' ERR
+[[ -t 0 ]]
+repo=$(git rev-parse --show-toplevel)
+expected=${EXPECTED_GCP_PROJECT:?Set the separately provisioned test project ID}
+[[ "$expected" =~ ^aiops-demo-test-[a-f0-9]{8}$ ]]
+actual=$(curl --noproxy '*' -fsS --max-time 3 -H 'Metadata-Flavor: Google' \
+  http://metadata.google.internal/computeMetadata/v1/project/project-id)
+[[ "$actual" == "$expected" && "$(hostname -s)" == aiops-demo-test-01 ]] || { echo 'Wrong VM. STOP.' >&2; exit 1; }
+d=(sudo docker --host unix:///var/run/docker.sock)
+existing=$("${d[@]}" ps -aq)
+[[ -z "$existing" ]] || { echo 'Occupied Docker daemon: STOP. No containers modified.' >&2; exit 1; }
+for image in aiops-demo-backend:isolated aiops-demo-frontend:isolated aiops-demo-minishop:isolated postgres:17.5-alpine3.21 prom/prometheus:v3.5.0; do
+  "${d[@]}" image inspect "$image" >/dev/null
+done
+for binary in ss jq openssl python3 timeout; do command -v "$binary" >/dev/null; done
+for port in 15173 18000 18011; do
+  listeners=$(ss -ltnH "sport = :$port")
+  if [[ -n "$listeners" ]]; then echo "Occupied port $port; STOP."; exit 1; fi
+done
+umask 077
+work=/tmp/phase12-$(openssl rand -hex 6)
+mkdir -m 700 "$work"
+cd "$work"
+net=$(basename "$work")
+ids=()
+backend="" observer="" shop="" broker="" pg=""
+mkdir control socket fixtures demo-socket stats-socket
+touch active control/STOP
+chmod 755 fixtures socket
+sudo chown 10001:19013 demo-socket
+sudo chmod 2710 demo-socket
+sudo chown 10001:10001 control stats-socket
+sudo chmod 755 control
+sudo chmod 770 stats-socket
+openssl rand -hex 32 >fixtures/key
+openssl rand -hex 32 >fixtures/demo
+sudo chown 10001:10001 fixtures/key
+sudo chmod 400 fixtures/key
+sudo chown 10001:19013 fixtures/demo
+sudo chmod 440 fixtures/demo
+rid=$(cat /proc/sys/kernel/random/uuid)
+project=$(cat /proc/sys/kernel/random/uuid)
+dbpass=$(openssl rand -hex 24)
+loginpass=$(openssl rand -hex 20)
+appsecret=$(openssl rand -hex 32)
+"${d[@]}" network create --internal "$net" >/dev/null
+cleanup(){
+  set +e
+  sudo touch "$work/control/STOP"
+  [[ ! -e "$work/active" ]] || rm -f "$work/active"
+  if [[ -n "$pg" ]]; then
+    "${d[@]}" exec "$pg" psql -U test -d test -At -c "SELECT json_build_object('id',id,'action',action,'resource_id',resource_id,'created_at',created_at)::text FROM audit_logs ORDER BY id;" >"$work/audit.jsonl" 2>"$work/audit.err"
+    "${d[@]}" exec "$pg" psql -U test -d test -At -c "SELECT json_build_object('id',id,'state',state,'mode',mode,'health',health,'started_at',started_at,'finished_at',finished_at)::text FROM remediation_executions ORDER BY started_at;" >"$work/execution.jsonl" 2>"$work/execution.err"
+  fi
+  for item in "backend:$backend" "observer:$observer" "minishop:$shop" "broker:$broker"; do
+    name=${item%%:*}; id=${item#*:}
+    [[ -z "$id" ]] || "${d[@]}" logs "$id" >"$work/$name.log" 2>&1
+  done
+  local failed=0
+  for ((i=${#ids[@]}-1; i>=0; i--)); do "${d[@]}" rm -fv "${ids[i]}" >/dev/null 2>&1 || failed=1; done
+  "${d[@]}" network rm "$net" >/dev/null 2>&1 || failed=1
+  if [[ $failed == 0 ]]; then echo "Isolated containers and network removed; evidence directory: $work"
+  else echo "WARNING: cleanup incomplete. Inspect only test VM containers; evidence directory: $work" >&2; fi
+  echo 'Do not share backend.env, fixture credentials, or the temporary login password.'
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+base=("${d[@]}" run -d --network "$net" --pull never --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges)
+readbase=("${base[@]}" --read-only --tmpfs /tmp:rw,size=64m,mode=1777)
+labels=(--label "com.docker.compose.project=$net")
+shop=$("${readbase[@]}" --name "$net-shop" --network-alias minishop "${labels[@]}" --label com.docker.compose.service=minishop \
+  --memory 256m --publish 127.0.0.1:18011:8010 \
+  -e ENVIRONMENT=test -e MINISHOP_DEMO_ENABLED=true -e MINISHOP_SUSTAINED_DEMO_ENABLED=true \
+  -e MINISHOP_DEMO_SOCKET_ENABLED=true -e MINISHOP_DEMO_SOCKET_GID=19013 -e MINISHOP_CHECKOUT_DEMO_ENABLED=false \
+  -v "$work/demo-socket:/run/minishop-demo" -v "$work/fixtures/demo:/run/secrets/minishop_demo:ro" aiops-demo-minishop:isolated)
+ids+=("$shop")
+jq -n --arg p "$project" --arg r "$rid" --arg id "$shop" --arg n "$net" \
+  '{service:"minishop",compose_project:$n,runtime_id:$id,project_id:$p,resource_id:$r}' >fixtures/binding
+chmod 644 fixtures/binding
+pg=$("${d[@]}" run -d --network "$net" --pull never --name "$net-db" --network-alias db \
+  "${labels[@]}" --label com.docker.compose.service=postgres --memory 512m \
+  --tmpfs /var/lib/postgresql/data:rw,size=256m -e POSTGRES_USER=test -e POSTGRES_DB=test \
+  -e POSTGRES_PASSWORD="$dbpass" postgres:17.5-alpine3.21)
+ids+=("$pg")
+ready=0
+for i in {1..40}; do if "${d[@]}" exec "$pg" pg_isready -h 127.0.0.1 -U test -d test >/dev/null; then ready=1; break; fi; sleep 1; done
+[[ $ready == 1 ]]
+cat >prom.yml <<EOF
+global:
+  scrape_interval: 15s
+  scrape_timeout: 3s
+scrape_configs:
+  - job_name: minishop
+    static_configs:
+      - targets: ["minishop:9100"]
+  - job_name: aiops-backend
+    static_configs:
+      - targets: ["backend:8000"]
+  - job_name: docker-containers
+    static_configs:
+      - targets: ["stats-collector:9108"]
+    # Translate only the fixture project label. IDs and telemetry are real.
+    metric_relabel_configs:
+      - source_labels: [project]
+        regex: "$net"
+        target_label: project
+        replacement: "mca-major-project-1"
+EOF
+chmod 644 prom.yml
+prom=$("${base[@]}" --read-only --name "$net-prom" --network-alias prometheus "${labels[@]}" \
+  --label com.docker.compose.service=prometheus --memory 512m --tmpfs /prometheus:rw,size=128m,uid=65534,gid=65534 \
+  -v "$work/prom.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.5.0)
+ids+=("$prom")
+# Existing reduced-data broker; only this dedicated daemon and namespace.
+sockgid=$(stat -c '%g' /var/run/docker.sock)
+stats_broker=$("${d[@]}" run -d --network none --pull never --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --name "$net-stats-broker" --user 10001:10001 --group-add "$sockgid" --memory 128m --pids-limit 64 \
+  -e COMPOSE_SCOPE="$net" -v /var/run/docker.sock:/var/run/docker.sock:ro -v "$work/stats-socket:/run/broker" \
+  -v "$repo/monitoring/docker-stats:/stats:ro" --entrypoint python aiops-demo-backend:isolated -B /stats/broker.py)
+ids+=("$stats_broker")
+stats=$("${readbase[@]}" --name "$net-stats" --network-alias stats-collector --memory 128m --user 10001:10001 \
+  -e METRICS_LISTEN_ADDRESS=0.0.0.0 -v "$work/stats-socket:/run/broker:ro" \
+  -v "$repo/monitoring/docker-stats:/stats:ro" --entrypoint python aiops-demo-backend:isolated -B /stats/collector.py)
+ids+=("$stats")
+# The existing relay forwards at most one restart for the newly created fixture ID.
+sudo env PYTHONPATH="$repo/monitoring/docker-stats" timeout 1200 python3 -B \
+  "$repo/tests/controlled_recovery/relay.py" "$shop" "$net" >relay.log 2>&1 &
+for i in {1..20}; do [[ -S socket/docker.sock ]] && break; sleep 1; done
+[[ -S socket/docker.sock ]]
+broker=$("${readbase[@]}" --name "$net-restart" --network-alias restart-broker --memory 128m --user 10001:10001 \
+  --tmpfs /var/lib/restart:rw,size=8m,uid=10001,gid=10001 \
+  -v "$work/socket:/run/restart:ro" -v "$work/fixtures/key:/run/secrets/restart_token:ro" \
+  -v "$work/fixtures/binding:/run/secrets/remediation_binding:ro" -v "$work/control:/run/restart-control:ro" \
+  -v "$repo/monitoring/remediation-broker:/broker:ro" -v "$repo/monitoring/docker-stats:/transport:ro" \
+  -e PYTHONPATH=/transport -e ALLOW_MINISHOP_RESTART=true \
+  --entrypoint python aiops-demo-backend:isolated -B /broker/restart.py)
+ids+=("$broker")
+cat >backend.env <<EOF
+ENVIRONMENT=test
+DATABASE_URL=postgresql+psycopg://test:$dbpass@db/test
+SECRET_KEY=$appsecret
+PROMETHEUS_URL=http://prometheus:9090
+CORS_ORIGINS=http://127.0.0.1:15173,http://localhost:15173
+AUTO_DETECTOR_ENABLED=true
+ML_MONITOR_ENABLED=false
+PREDICTIVE_MONITOR_ENABLED=false
+AUTOMATIC_INVESTIGATION_ENABLED=true
+INSIGHT_PROVIDER=deterministic
+MINISHOP_DEMO_ENABLED=true
+MINISHOP_SUSTAINED_DEMO_ENABLED=true
+MINISHOP_DEMO_RESOURCE_ID=$rid
+MINISHOP_DEMO_SECRET_FILE=/fixtures/demo
+AUTONOMOUS_RECOVERY_ENABLED=true
+REMEDIATION_RESOURCE_ID=$rid
+REMEDIATION_RUNTIME_ID=$shop
+REMEDIATION_READONLY_ENABLED=true
+REMEDIATION_RESTART_ENABLED=true
+REMEDIATION_RESTART_TOKEN_FILE=/fixtures/key
+EOF
+"${d[@]}" run --rm --network "$net" --pull never --read-only --tmpfs /tmp:rw,size=64m,mode=1777 \
+  --cap-drop ALL --security-opt no-new-privileges --memory 768m \
+  --env-file "$work/backend.env" -e DEMO_LOGIN_PASSWORD="$loginpass" \
+  -v "$work/fixtures:/fixtures:ro" -v "$repo/tests/controlled_recovery/dashboard_seed.py:/app/demo_seed.py:ro" \
+  --entrypoint sh aiops-demo-backend:isolated -ec 'alembic upgrade head; python -B /app/demo_seed.py'
+backend=$("${readbase[@]}" --name "$net-backend" --network-alias backend "${labels[@]}" --label com.docker.compose.service=backend \
+  --memory 2048m --publish 127.0.0.1:18000:8000 --group-add 19013 \
+  --env-file "$work/backend.env" -v "$work/fixtures:/fixtures:ro" -v "$work/demo-socket:/run/minishop-demo:ro" \
+  --entrypoint uvicorn aiops-demo-backend:isolated app.main:app --host 0.0.0.0 --port 8000 --workers 1)
+ids+=("$backend")
+front=$("${base[@]}" --name "$net-front" --network-alias frontend "${labels[@]}" --label com.docker.compose.service=frontend \
+  --memory 1024m --publish 127.0.0.1:15173:5173 aiops-demo-frontend:isolated)
+ids+=("$front")
+for pair in "$shop 8010/tcp 127.0.0.1:18011" "$backend 8000/tcp 127.0.0.1:18000" "$front 5173/tcp 127.0.0.1:15173"; do
+  read -r id socket address <<< "$pair"
+  [[ $("${d[@]}" port "$id" "$socket") == "$address" ]]
+done
+[[ $("${d[@]}" network inspect "$net" --format '{{.Internal}}') == true ]]
+ready=0
+for i in {1..60}; do
+  if curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:18011/health >/dev/null &&
+     curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:18000/api/health >/dev/null &&
+     curl --noproxy '*' --max-time 2 -fsS http://127.0.0.1:15173/ >/dev/null &&
+     "${d[@]}" exec "$backend" python -c 'from app.core.config import get_settings; from app.services.prometheus_service import PrometheusClient; s=get_settings(); c=PrometheusClient(s.prometheus_url,timeout_seconds=2); rows=c.query_container_metrics(); assert any(x["service"]=="minishop" and x["container_id"]==s.remediation_runtime_id for x in rows); c.query_minishop_scrape(); c.close()' >/dev/null 2>&1; then ready=1; break; fi
+  sleep 3
+done
+[[ $ready == 1 ]] || { echo 'Readiness failed. No fault or recovery authorization was started.' >&2; exit 1; }
+[[ $(curl --noproxy '*' --max-time 2 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18011/demo/status) == 404 ]]
+# Open only after readiness; the user must still grant exactly one restart in the real UI.
+sudo rm "$work/control/STOP"
+observer=$("${readbase[@]}" --name "$net-observer" --memory 192m --user 10001:10001 --group-add 19013 \
+  -e ENVIRONMENT=test -e MINISHOP_DEMO_SECRET_FILE=/fixtures/demo \
+  -v "$work/fixtures/demo:/fixtures/demo:ro" -v "$work/demo-socket:/run/minishop-demo:ro" \
+  -v "$repo/tests/controlled_recovery/dashboard_observe.py:/app/demo_observe.py:ro" \
+  --entrypoint python aiops-demo-backend:isolated -B /app/demo_observe.py)
+ids+=("$observer")
+printf '\nISOLATED DASHBOARD READY (no production credentials)\nDashboard: http://127.0.0.1:15173\nMiniShop: http://127.0.0.1:18011\nLogin: demo-operator@example.com\nTemporary password: %s\nProject resource: %s\n' "$loginpass" "$rid"
+printf 'Keep this terminal open; use your separate private SSH tunnel. Window: 15 minutes maximum.\n'
+printf 'Manual DevOps -> establish HTTP baseline -> sustained fault + confirm -> observe actual checkout error -> Intelligent AIOps -> authorize once in Operations -> verify execution -> checkout again.\n'
+read -r -t 900 -p 'Press Enter to stop the isolated demonstration (or Ctrl+C): ' _ || true
+
