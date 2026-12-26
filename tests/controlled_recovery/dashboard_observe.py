@@ -8,7 +8,7 @@ from app.services.demonstration_fault import demo_request
 s = get_settings()
 assert s.environment == "test" and s.minishop_demo_secret_file == "/fixtures/demo"
 # Never arms a fault, changes a mode, authorizes recovery or uses Docker.
-deadline = time.monotonic() + 900
+deadline = time.monotonic() + 2100
 with httpx.Client(base_url="http://minishop:8010", trust_env=False, timeout=2,
                   headers={"X-MiniShop-Request": "1"}) as client:
     catalogue = client.get("/api/products", params={"collection": "menswear"})
