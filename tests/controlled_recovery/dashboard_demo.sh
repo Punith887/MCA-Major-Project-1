@@ -16,6 +16,8 @@ for image in aiops-demo-backend:isolated aiops-demo-frontend:isolated aiops-demo
   "${d[@]}" image inspect "$image" >/dev/null
 done
 for binary in ss jq openssl python3 timeout; do command -v "$binary" >/dev/null; done
+frontend_api=$("${d[@]}" image inspect aiops-demo-frontend:isolated --format '{{range .Config.Env}}{{println .}}{{end}}' | awk '/^VITE_API_BASE_URL=/{print}')
+[[ "$frontend_api" == "VITE_API_BASE_URL=http://127.0.0.1:18000/api" ]] || { echo 'Wrong isolated frontend API address. Rebuild only the test frontend with the required VITE_API_BASE_URL.' >&2; exit 1; }
 for port in 15173 18000 18011; do
   listeners=$(ss -ltnH "sport = :$port")
   if [[ -n "$listeners" ]]; then echo "Occupied port $port; STOP."; exit 1; fi
@@ -127,7 +129,7 @@ stats=$("${readbase[@]}" --name "$net-stats" --network-alias stats-collector --m
   -v "$repo/monitoring/docker-stats:/stats:ro" --entrypoint python aiops-demo-backend:isolated -B /stats/collector.py)
 ids+=("$stats")
 # The existing relay forwards at most one restart for the newly created fixture ID.
-sudo env PYTHONPATH="$repo/monitoring/docker-stats" timeout 1200 python3 -B \
+sudo env PYTHONPATH="$repo/monitoring/docker-stats" timeout 2400 python3 -B \
   "$repo/tests/controlled_recovery/relay.py" "$shop" "$net" >relay.log 2>&1 &
 for i in {1..20}; do [[ -S socket/docker.sock ]] && break; sleep 1; done
 [[ -S socket/docker.sock ]]
@@ -241,7 +243,7 @@ async def main():
                 "127.0.0.1", listen, limit=65536)
             servers.append(server)
         print("Loopback relay ready")
-        await asyncio.sleep(1200)
+        await asyncio.sleep(2400)
     finally:
         for server in servers:
             server.close()
@@ -287,8 +289,25 @@ for i in {1..15}; do
 done
 [[ "$observed" == 1 ]] || { echo 'Latest lookbook checkout baseline not verified; no fault started.' >&2; exit 1; }
 echo 'Latest menswear catalogue and synthetic checkout baseline verified.'
+# Verify the exact generated password against the real login endpoint through
+# the same loopback relay used by the browser. No token or password is logged.
+login_status=$(printf '%s' "$loginpass" | python3 -c '
+import sys, urllib.request, urllib.parse, urllib.error
+password=sys.stdin.read()
+data=urllib.parse.urlencode({"username":"demo-operator@example.com","password":password}).encode()
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+request=urllib.request.Request("http://127.0.0.1:18000/api/auth/login",data=data,method="POST",
+    headers={"Content-Type":"application/x-www-form-urlencoded"})
+try:
+    with opener.open(request,timeout=10) as response:
+        print(response.status)
+except urllib.error.HTTPError as error:
+    print(error.code)
+')
+[[ "$login_status" == 200 ]] || { echo "Isolated login check failed: HTTP $login_status. No fault initiated." >&2; exit 1; }
+echo 'Generated isolated credentials and login endpoint verified: HTTP 200.'
 printf '\nISOLATED DASHBOARD READY (no production credentials)\nDashboard: http://127.0.0.1:15173\nMiniShop: http://127.0.0.1:18011\nLogin: demo-operator@example.com\nTemporary password: %s\nProject resource: %s\n' "$loginpass" "$rid"
-printf 'Keep this terminal open; use your separate private SSH tunnel. Window: 15 minutes maximum.\n'
+printf 'Keep this terminal open; use your separate private SSH tunnel. Window: 30 minutes maximum.\n'
 printf 'Latest production UI safeguards remain unchanged. Use its real mode buttons; use this private terminal for the isolated fault and one-time recovery grant.\n'
 printf '1. Select Manual DevOps, wait for Paused, establish HTTP baseline, verify checkout.\n2. Type FAULT here to arm one sustained interruption. Observe checkout error.\n3. Click Intelligent AIOps, then type AUTHORIZE here immediately; the existing worker must detect and recover.\n'
 operator_action(){
@@ -383,14 +402,15 @@ with SessionLocal() as db:
         raise SystemExit("REFUSED: HTTP " + str(exc.status_code) + " " + str(exc.detail))
 PY_OPERATOR
 }
-deadline=$((SECONDS + 900))
+deadline=$((SECONDS + 1800))
 while (( SECONDS < deadline )); do
   remaining=$((deadline - SECONDS))
-  if ! read -r -t "$remaining" -p 'Type FAULT / AUTHORIZE, or press Enter to stop (Ctrl+C also stops): ' action; then break; fi
+  if ! read -r -t "$remaining" -p 'Type FAULT / AUTHORIZE / STOP (or Ctrl+C to stop): ' action; then break; fi
   case "$action" in
-    "") break ;;
+    "") echo "Session remains running. Type STOP to finish." ;;
+    STOP) break ;;
     FAULT|AUTHORIZE) operator_action "$action" || echo 'Action not confirmed. Read the refusal; do not retry an uncertain fault or restart.' ;;
-    *) echo 'Use the exact command FAULT or AUTHORIZE, or press Enter to stop.' ;;
+    *) echo 'Use FAULT, AUTHORIZE or STOP.' ;;
   esac
 done
 
