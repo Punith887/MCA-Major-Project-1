@@ -35,8 +35,7 @@ runtime and requires a confirmed active fault with at least 60 seconds left.
 
 Verify the live incident, execution state, actual broker restart evidence, new
 process epoch, and successful checkout after re-adding a product. The fault
-automatically expires after 120 seconds; expiry alone is not recovery. Press
-Enter on a blank launcher prompt to end the run and collect audit, execution,
-observer and relay logs. The run is capped at 15 minutes. Do not share secrets.
+automatically expires after 120 seconds; expiry alone is not recovery. Type STOP at the launcher prompt to end the run and collect audit, execution,
+observer and relay logs. The run is capped at 30 minutes. Do not share secrets.
 Stop the disposable VM when the rehearsal is finished. Offline checkout tests
 and startup checks do not certify mode switching or a real automatic restart.
